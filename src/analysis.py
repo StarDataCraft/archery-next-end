@@ -60,7 +60,7 @@ def analyze_end(
         return result
 
     base = next_end_advice(metrics, shape, handedness, lang=lang, quality=quality)
-    advice = CoachRAG(CoachConfig(mode=coach_mode)).enhance_advice(
+    advice = CoachRAG(CoachConfig(mode="rules" if coach_mode == "rules" else "book")).enhance_advice(
         base_advice=base,
         metrics=metrics,
         shape=shape,

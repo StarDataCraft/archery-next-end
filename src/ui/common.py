@@ -4,6 +4,7 @@ from typing import Any, Callable, Dict, Iterable, Sequence
 
 import streamlit as st
 
+from .. import llm
 from ..i18n import t
 from ..target_face import RING_FILL, get_face
 
@@ -37,6 +38,24 @@ def bound(widget: Callable[..., Any], key: str, label: str, **options: Any) -> A
 def names(options: Iterable[Any], name: Callable[[Any], str]) -> Callable[[Any], str]:
     """A ``format_func`` with the labels already looked up in this language."""
     return {option: name(option) for option in options}.__getitem__
+
+
+@st.cache_resource
+def _budget() -> llm.DailyBudget:
+    return llm.DailyBudget()
+
+
+def model_coach() -> tuple[llm.LLMConfig, llm.DailyBudget] | None:
+    """The language model, when the owner configured one and it is switched on."""
+    config = model_config()
+    return (config, _budget()) if config and settings()["coach_mode"] == "ai" else None
+
+
+def model_config() -> llm.LLMConfig | None:
+    try:
+        return llm.load_config({"llm": dict(st.secrets.get("llm") or {})})
+    except Exception:  # no secrets file, or a malformed one: run without a model
+        return None
 
 
 def face_name(key: str) -> str:

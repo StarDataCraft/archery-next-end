@@ -73,25 +73,10 @@ TEXT = {
         "en": "Found {count} arrows. Check that each number sits where the arrow enters the face.",
         "zh": "找到 {count} 支箭。请核对每个编号是否落在箭入靶的位置。",
     },
-    "found_marks": {
-        "ja": "刺さった跡から {count} 点を推定しました。古い穴も混ざるため、必ず確認してください。",
-        "en": "Guessed {count} points from marks on the face. Old holes can be included, so check each one.",
-        "zh": "根据靶面痕迹推测了 {count} 个点。旧箭孔也可能混进来，请逐个核对。",
-    },
     "found_none": {
         "ja": "矢を自動で見つけられませんでした。的をタップして追加してください。",
         "en": "No arrows were found automatically. Tap the target to add them.",
         "zh": "没有自动找到箭，请在靶上点一下添加。",
-    },
-    "warn_blur": {
-        "ja": "写真がぼけているため、自動検出を止めました。手で点を付けるか、撮り直してください。",
-        "en": "The photo is blurred, so automatic marking was skipped. Mark the arrows by hand or retake it.",
-        "zh": "照片模糊，已跳过自动标点。请手动标，或重拍一张。",
-    },
-    "warn_exposure": {
-        "ja": "暗すぎるか反射が強いため、自動検出を止めました。手で点を付けるか、撮り直してください。",
-        "en": "The photo is too dark or has strong glare, so automatic marking was skipped. Mark the arrows by hand or retake it.",
-        "zh": "照片过暗或反光太强，已跳过自动标点。请手动标，或重拍一张。",
     },
     "warn_alignment": {
         "ja": "的の位置合わせに自信がありません。白い線が印刷の線とずれていたら「位置合わせ」で直してください。",
@@ -270,6 +255,63 @@ TEXT = {
         "ja": "『Archery: The Art of Repetition』の要点をまとめたカードから選び、PDF のページ番号を示します。",
         "en": "Picks from cards that summarise Archery: The Art of Repetition, with PDF page numbers.",
         "zh": "从《Archery: The Art of Repetition》的要点卡片中选取，并标出 PDF 页码。",
+    },
+    "coach_ai": {"ja": "AI コーチ（書籍に基づく）", "en": "AI coach, based on the book", "zh": "AI 教练（依据书籍）"},
+    "coach_ai_caption": {
+        "ja": "矢所の集計とあなたのメモを {provider} に送り、書籍の要点だけを根拠に助言を書いてもらいます。写真は送りません。無料枠では、送った内容がサービス改善に使われることがあります。",
+        "en": "Sends your arrow statistics and your note to {provider}, which writes advice based only on notes from the book. Photos are not sent. On the free tier, the provider may use what is sent to improve its products.",
+        "zh": "把落点统计和你写的话发给 {provider}，由它只依据书中要点写建议。照片不会发送。免费档的内容可能被对方用于改进产品。",
+    },
+    "ai_privacy": {
+        "ja": "書いた内容と矢所の集計は {provider} に送られます。個人情報は書かないでください。",
+        "en": "What you write and your arrow statistics are sent to {provider}. Leave out personal details.",
+        "zh": "你写的内容和落点统计会发送给 {provider}，请不要写个人信息。",
+    },
+    "ai_thinking": {"ja": "コーチが考えています…", "en": "The coach is thinking…", "zh": "教练正在想…"},
+    "ai_unavailable": {
+        "ja": "AI コーチに今つながらないため、書籍のカードを表示しています。",
+        "en": "The AI coach is not available right now, so this is the prepared advice from the book.",
+        "zh": "AI 教练暂时连不上，下面是书中整理好的建议。",
+    },
+    "archer_note": {"ja": "コーチに伝えたいこと（任意）", "en": "Anything to tell the coach? (optional)", "zh": "想告诉教练的（可选）"},
+    "archer_note_example": {
+        "ja": "例：3射目から肩が上がった気がする",
+        "en": "For example: my shoulder crept up from the third arrow",
+        "zh": "例如：第三箭开始感觉肩膀往上耸",
+    },
+    "ask_title": {"ja": "コーチに質問", "en": "Ask the coach", "zh": "问教练"},
+    "ask_you": {"ja": "あなた", "en": "You", "zh": "你"},
+    "ask_label": {"ja": "このエンドについて聞きたいこと", "en": "Your question about this end", "zh": "关于这一组想问的"},
+    "ask_example": {
+        "ja": "例：風が強い時はどう狙えばいい？",
+        "en": "For example: how should I aim in strong wind?",
+        "zh": "例如：风大的时候该怎么瞄？",
+    },
+    "ask_send": {"ja": "聞く", "en": "Ask", "zh": "提问"},
+    "ask_failed": {
+        "ja": "今は答えられませんでした。少し待ってからもう一度聞いてください。",
+        "en": "The coach could not answer just now. Wait a moment and ask again.",
+        "zh": "现在没能回答，请稍等再问一次。",
+    },
+    "face_not_found": {
+        "ja": "的を見つけられませんでした。「位置合わせ」で写真を白い線に合わせてから、矢をタップして追加してください。金色の中心が写るように撮り直すのも確実です。",
+        "en": "The target was not found. Use Align to fit the photo to the white lines, then tap to add the arrows. A new photo that includes the gold centre also works.",
+        "zh": "没有找到靶面。请用“对齐”把照片对到白线上，再点一下添加箭；也可以重拍一张，把黄心拍进去。",
+    },
+    "found_short": {
+        "ja": " あと {count} 本見つかっていません。的をタップして追加してください。",
+        "en": " Not found: {count}. Tap the target to add what is missing.",
+        "zh": " 还差 {count} 支没找到，请在靶上点一下补上。",
+    },
+    "found_unsure": {
+        "ja": " {arrows} 番は特に確認してください。",
+        "en": " Look closely at {arrows}.",
+        "zh": " 请重点看 {arrows} 号。",
+    },
+    "warn_blur": {
+        "ja": "写真が少しぼけています。点の位置をよく確認してください。",
+        "en": "The photo is a little blurred, so check the positions closely.",
+        "zh": "照片有点模糊，请仔细核对位置。",
     },
 }
 

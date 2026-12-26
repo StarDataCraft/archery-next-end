@@ -1,0 +1,135 @@
+"""Connects the measured end, the book notes and the language model."""
+from __future__ import annotations
+
+from typing import Any, Dict, List, Optional, Sequence
+
+from .analysis import sight_correction
+from .book import BOOK_TITLE, NOTES_BY_ID, Note, find_notes
+from .coach import BOOK_CARDS, SELF_REPORT_LABELS
+from .llm import DailyBudget, LLMConfig, answer_question, write_advice
+from .target_face import get_face
+
+
+def _facts(result: Dict[str, Any], settings: Dict[str, Any], self_report: str) -> Dict[str, Any]:
+    """Only what the model needs. No name, photo, time or place."""
+    metrics, scoring, advice = result["metrics"], result["scoring"], result["advice"]
+    diagnosis, feedback = advice["diagnosis"], advice["feedback"]
+    face = get_face(settings["target_face"])
+    offset = sight_correction(metrics, face.key, settings["distance_m"], settings["sight_cm"])
+    facts: Dict[str, Any] = {
+        "bow": settings["bow"],
+        "bow_hand": "right" if settings["handedness"] == "left" else "left",
+        "distance_m": settings["distance_m"],
+        "face_diameter_cm": face.diameter_cm,
+        "arrow_values": scoring["labels"],
+        "misses": scoring["misses"],
+        "group_mean_radius_cm": round(metrics["spread_cm"], 1),
+        "group_centre_cm": {"right": round(offset["dx_cm"], 1), "up": round(offset["dy_cm"], 1)},
+        "pattern": diagnosis["key"],
+        "pattern_explained": diagnosis["evidence"],
+        "certainty": diagnosis["confidence"],
+        "compared_with_recent_ends": diagnosis["trend"],
+        "other_possible_causes": feedback["alternative_hypotheses"],
+        "goal_for_next_end": feedback["success_criterion"],
+    }
+    if self_report != "none":
+        facts["archer_felt"] = SELF_REPORT_LABELS[self_report]["en"]
+    if settings["focus"]:
+        facts["archer_is_working_on"] = settings["focus"]
+    tested = feedback.get("previous_experiment") or {}
+    if tested:
+        facts["last_cue"] = {"title": tested["title"], "result": tested["detail"]}
+    if advice.get("keep_testing"):
+        facts["keep_same_cue"] = "The current cue has not been tested for long enough. Stay with it."
+    if result.get("sight"):
+        facts["sight_pin_move_mm"] = {
+            "right": round(result["sight"]["pin_x_mm"], 1), "up": round(result["sight"]["pin_y_mm"], 1)
+        }
+    return facts
+
+
+def _notes(
+    result: Dict[str, Any], settings: Dict[str, Any], self_report: str, question: str, limit: int = 9
+) -> List[Note]:
+    advice = result["advice"]
+    return find_notes(
+        diagnosis=advice["diagnosis"]["key"],
+        self_report=self_report,
+        focus=settings["focus"],
+        bow=settings["bow"],
+        question=question,
+        card_id=advice["tag"],
+        limit=limit,
+    )
+
+
+def pages(note_ids: Sequence[str]) -> str:
+    return ", ".join(dict.fromkeys(NOTES_BY_ID[item].pages for item in note_ids if item in NOTES_BY_ID))
+
+
+def tailored_advice(
+    config: LLMConfig,
+    budget: DailyBudget,
+    result: Dict[str, Any],
+    settings: Dict[str, Any],
+    *,
+    self_report: str,
+    archer_note: str,
+) -> Dict[str, Any]:
+    """Raises ``LLMError`` when the prepared advice should be shown instead."""
+    return write_advice(
+        config,
+        budget,
+        facts=_facts(result, settings, self_report),
+        topics=result["advice"]["topics"],
+        notes=_notes(result, settings, self_report, archer_note),
+        lang=settings["language"],
+        archer_note=archer_note,
+    )
+
+
+def with_model(advice: Dict[str, Any], written: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """The prepared advice with the model's wording laid over it.
+
+    Diagnosis, goal and warnings always stay the calculated ones, and the topic
+    is stored under its card id so that later ends can judge the cue.
+    """
+    if not written or written["topic"] not in (advice.get("topics") or {}):
+        return advice
+    card = BOOK_CARDS[written["topic"]]
+    return {
+        **advice,
+        "title": written["title"],
+        "cue": written["cue"],
+        "single_cue": written["cue"],
+        "pass_fail": written["how_to_tell"],
+        "why": written["why"],
+        "drill": {"name": written["drill_name"], "how": written["drill_how"], "duration_s": card["duration_s"]},
+        "fallback": written["if_it_breaks"],
+        "tag": written["topic"],
+        "book_source": {"id": written["topic"], "title": BOOK_TITLE, "pdf_pages": pages(written["note_ids"])},
+        "written_by_model": True,
+    }
+
+
+def ask_coach(
+    config: LLMConfig,
+    budget: DailyBudget,
+    result: Dict[str, Any],
+    settings: Dict[str, Any],
+    *,
+    self_report: str,
+    question: str,
+    history: Sequence[Dict[str, str]],
+) -> Dict[str, Any]:
+    advice = result["advice"]
+    return answer_question(
+        config,
+        budget,
+        question=question,
+        facts=_facts(result, settings, self_report),
+        advice={"title": advice["title"], "cue": advice["single_cue"], "why": advice["why"]},
+        notes=_notes(result, settings, self_report, question, limit=12),
+        history=history,
+        lang=settings["language"],
+    )
