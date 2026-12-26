@@ -1,29 +1,39 @@
 # app.py
-# Deployment marker: exposure-safe shaft recognition rollout (2026-08-17).
 import streamlit as st
 
-from src.state import init_state, goto_step
-from src.ui_language import render_language_step
-from src.ui_handedness import render_handedness_step
-from src.ui_analyze import render_analyze_step
+from src.components import browser_store
+from src.state import LANGUAGES, STORE_KEY, hydrate, init_state, store_text
+from src.ui import end, history, settings
+from src.ui.common import bound, tr
 
-st.set_page_config(page_title="Archery Next End Coach", layout="wide")
+st.set_page_config(page_title="Next End", page_icon="🎯", layout="centered")
 
 
-def main():
+def main() -> None:
     init_state()
-    step = st.session_state.step
-
-    if step == "language":
-        render_language_step()
-    elif step == "handedness":
-        render_handedness_step()
-    elif step == "analyze":
-        render_analyze_step()
-    else:
-        goto_step("language")
+    # Streamlit reserves 6rem above the page; on a phone that is an eighth of it.
+    st.html("<style>.stMainBlockContainer{padding-top:3.75rem;padding-bottom:3rem}</style>")
+    store = browser_store(key=STORE_KEY, text=store_text())
+    if store.loaded is not None and not st.session_state["hydrated"]:
+        hydrate(store.loaded.get("text"))
+        st.session_state["store_ok"] = bool(store.loaded.get("ok"))
         st.rerun()
 
+    with st.container(horizontal=True, vertical_alignment="center", horizontal_alignment="distribute"):
+        st.title(tr("app_title"), anchor=False, width="content")
+        with st.popover(LANGUAGES[st.session_state["settings"]["language"]], icon=":material/language:"):
+            bound(st.radio, "language", "Language", options=list(LANGUAGES), format_func=LANGUAGES.get,
+                  label_visibility="collapsed")
+    if store.failed or st.session_state.get("store_ok") is False:
+        st.warning(tr("store_failed"))
 
-if __name__ == "__main__":
-    main()
+    end_tab, history_tab, settings_tab = st.tabs([tr("tab_end"), tr("tab_history"), tr("tab_settings")])
+    with end_tab:
+        end.render()
+    with history_tab:
+        history.render()
+    with settings_tab:
+        settings.render()
+
+
+main()

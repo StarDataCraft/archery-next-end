@@ -1,70 +1,109 @@
-# src/target_face.py
-from __future__ import annotations
-from typing import Tuple, Dict, Any
-import numpy as np
-import cv2
+"""Target-face geometry: the single source of truth for real-world sizes.
 
-TARGET_FACES: Dict[str, Dict[str, Any]] = {
-    "80cm_10ring": {"label_key": "target_80_10"},
-    "40cm_10ring": {"label_key": "target_40_10"},
-    "60cm_10ring": {"label_key": "target_60_10"},
-    "122cm_10ring": {"label_key": "target_122_10"},
+All hit points live on a 900 x 900 canonical face whose 1-ring outer edge sits
+at ``CANON_OUTER`` pixels from the centre.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Dict, Iterable, Optional, Sequence, Tuple
+
+CANON_SIZE = 900
+CANON_CENTER = (CANON_SIZE / 2.0, CANON_SIZE / 2.0)
+CANON_OUTER = CANON_SIZE * 0.45  # 405 px
+
+
+@dataclass(frozen=True)
+class TargetFace:
+    key: str
+    label_key: str
+    diameter_cm: float  # diameter of the (possibly unprinted) 1-ring
+    min_score: int = 1  # lowest printed ring; anything outside it is a miss
+
+    @property
+    def cm_per_px(self) -> float:
+        return self.diameter_cm / (2.0 * CANON_OUTER)
+
+
+TARGET_FACES: Dict[str, TargetFace] = {
+    face.key: face
+    for face in (
+        TargetFace("80cm_10ring", "target_80_10", 80.0),
+        TargetFace("80cm_6ring", "target_80_6", 80.0, min_score=5),
+        TargetFace("40cm_10ring", "target_40_10", 40.0),
+        TargetFace("60cm_10ring", "target_60_10", 60.0),
+        TargetFace("122cm_10ring", "target_122_10", 122.0),
+    )
+}
+DEFAULT_FACE = "80cm_10ring"
+
+RING_FILL = {
+    1: "#FFFFFF", 2: "#FFFFFF",
+    3: "#23282B", 4: "#23282B",
+    5: "#2C9BD6", 6: "#2C9BD6",
+    7: "#E5352D", 8: "#E5352D",
+    9: "#FFD520", 10: "#FFD520",
 }
 
 
-def _wa_colors_bgr():
-    return {
-        "white": (255, 255, 255),
-        "black": (0, 0, 0),
-        "blue": (255, 0, 0),
-        "red": (0, 0, 255),
-        "gold": (0, 215, 255),
-    }
+def get_face(key: Optional[str]) -> TargetFace:
+    return TARGET_FACES.get(key or "", TARGET_FACES[DEFAULT_FACE])
 
 
-def _color_for_score(score: int, colors: dict):
-    if score in (1, 2):
-        return colors["white"]
-    if score in (3, 4):
-        return colors["black"]
-    if score in (5, 6):
-        return colors["blue"]
-    if score in (7, 8):
-        return colors["red"]
-    return colors["gold"]
+def rings_svg(face: TargetFace) -> str:
+    """Printed rings, centred on the canonical face."""
+    cx, cy = CANON_CENTER
+    parts = []
+    for score in range(face.min_score, 11):
+        radius = CANON_OUTER * (11 - score) / 10.0
+        line = "#C9CED1" if score in (3, 4) else "#23282B"
+        parts.append(
+            f'<circle cx="{cx}" cy="{cy}" r="{radius:.1f}" fill="{RING_FILL[score]}" '
+            f'stroke="{line}" stroke-width="1.6"/>'
+        )
+    parts.append(
+        f'<circle cx="{cx}" cy="{cy}" r="{CANON_OUTER * 0.05:.1f}" fill="none" '
+        'stroke="#23282B" stroke-width="1.2"/>'
+    )
+    return "".join(parts)
 
 
-def render_target_face_bgr(
-    target_face: str,
-    size: int,
-    center: Tuple[float, float],
-    outer_radius: float,
-    draw_ring_lines: bool = True,
-    ring_line_thickness: int = 2,
-) -> np.ndarray:
-    """
-    Render a clean WA-style 10-ring face.
-    target_face currently affects UI labeling / semantics (size), while rendering is canonical.
-    """
-    if target_face not in TARGET_FACES:
-        target_face = "80cm_10ring"
-
-    colors = _wa_colors_bgr()
-    img = np.zeros((size, size, 3), dtype=np.uint8)
-    cx, cy = int(center[0]), int(center[1])
-    R = float(outer_radius)
-
-    # Fill from outermost inward
-    for score in range(1, 11):
-        boundary = (11 - score) / 10.0  # 1.0, 0.9, ..., 0.1
-        r = R * boundary
-        col = _color_for_score(score, colors)
-        cv2.circle(img, (cx, cy), int(round(r)), col, thickness=-1)
-
-    if draw_ring_lines:
-        for k in range(1, 11):
-            rr = R * (k / 10.0)
-            cv2.circle(img, (cx, cy), int(round(rr)), (0, 0, 0), thickness=ring_line_thickness)
-        cv2.circle(img, (cx, cy), 3, (0, 0, 0), thickness=-1)
-
-    return img
+def face_svg(
+    face: TargetFace,
+    points: Sequence[Tuple[float, float]],
+    *,
+    numbered: bool = True,
+    highlight: Optional[int] = None,
+    group_centre: Optional[Tuple[float, float]] = None,
+    faint: Iterable[Tuple[float, float]] = (),
+) -> str:
+    """Static picture of a face with arrows, for results and history."""
+    dots = [
+        f'<circle cx="{x:.1f}" cy="{y:.1f}" r="7" fill="#111827" fill-opacity=".45" '
+        'stroke="#FFFFFF" stroke-width="1.5"/>'
+        for x, y in faint
+    ]
+    for index, (x, y) in enumerate(points):
+        ring = "#FF7A00" if index == highlight else "#FFFFFF"
+        dots.append(
+            f'<circle cx="{x:.1f}" cy="{y:.1f}" r="15" fill="#111827" '
+            f'stroke="{ring}" stroke-width="4"/>'
+        )
+        if numbered:
+            dots.append(
+                f'<text x="{x:.1f}" y="{y + 6.5:.1f}" text-anchor="middle" fill="#FFFFFF" '
+                f'font-family="sans-serif" font-weight="700" font-size="19">{index + 1}</text>'
+            )
+    if group_centre is not None:
+        x, y = group_centre
+        dots.append(
+            f'<path d="M{x - 22:.1f} {y:.1f}H{x + 22:.1f}M{x:.1f} {y - 22:.1f}V{y + 22:.1f}" '
+            'stroke="#FFFFFF" stroke-width="8"/>'
+            f'<path d="M{x - 22:.1f} {y:.1f}H{x + 22:.1f}M{x:.1f} {y - 22:.1f}V{y + 22:.1f}" '
+            'stroke="#7A1FA2" stroke-width="4"/>'
+        )
+    return (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="30 30 840 840" width="840" height="840">'
+        '<rect x="30" y="30" width="840" height="840" fill="#E6EAED"/>'
+        f"{rings_svg(face)}{''.join(dots)}</svg>"
+    )
