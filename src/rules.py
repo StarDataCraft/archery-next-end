@@ -1,7 +1,7 @@
 # src/rules.py
 from __future__ import annotations
 
-from typing import Dict, Any, Optional
+from typing import Any, Dict, Optional
 
 
 def _msg(lang: str, ja: str, en: str, zh: str) -> str:
@@ -87,7 +87,7 @@ def _drill_library(tag: str, lang: str) -> Dict[str, Any]:
         return {
             "name": _msg(
                 lang,
-                "60秒：减力+节奏重置",
+                "60秒：力みを引く＋テンポを戻す",
                 "60s: Subtract tension + tempo reset",
                 "60秒：减力+节奏重置",
             ),
@@ -116,7 +116,7 @@ def _drill_library(tag: str, lang: str) -> Dict[str, Any]:
         return {
             "name": _msg(
                 lang,
-                "45秒：瞄准参考点校准",
+                "45秒：狙いの基準合わせ",
                 "45s: Aim reference calibration",
                 "45秒：瞄准参考点校准",
             ),
@@ -237,8 +237,7 @@ def next_end_advice(
     lang: str = "en",
     quality: Optional[dict] = None,
 ) -> dict:
-    sx, sy, spread = metrics["sx"], metrics["sy"], metrics["spread"]
-    loose = spread > max(12.0, 0.9 * (sx + sy))
+    loose = float(metrics.get("spread_ratio") or 0.0) >= 0.135
 
     # ---- 1) Horizontal spread: torque / string twist ----
     if shape == "horizontal":

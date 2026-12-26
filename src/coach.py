@@ -1,27 +1,17 @@
 from __future__ import annotations
 
-import os
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional
+
+from .evidence import MAX_POOLED_ENDS, compare_spread, entry_points
+
+# A cue is only judged after this many ends: one end is mostly noise.
+ENDS_PER_TEST = 3
 
 
 @dataclass
 class CoachConfig:
-    pdf_path: str = "docs/Archery The Art of Repetition (Simon Needham ).pdf"
-    cache_dir: str = ".cache/coach"
-    embed_model: str = "sentence-transformers/all-MiniLM-L6-v2"
-    chunk_chars: int = 900
-    chunk_overlap: int = 140
-    top_k: int = 6
-
-    # ``rag`` is retained as an alias for old saved sessions. The default
-    # ``book`` mode needs no model download on Streamlit Cloud.
-    mode: str = "book"  # "book" | "rules" | legacy "rag"
-    gguf_path: str = "models/llm.gguf"
-    llm_ctx: int = 2048
-    llm_max_tokens: int = 420
-    llm_temperature: float = 0.3
-    router: str = "fine"
+    mode: str = "book"  # "book" | "rules"
 
 
 def _text(lang: str, values: Dict[str, str]) -> str:
@@ -144,11 +134,11 @@ BOOK_CARDS: Dict[str, Dict[str, Any]] = {
         chapter="biomechanics",
         pages="167–170",
         title={"ja": "引き分けの経路を揃える", "en": "Repeat the same draw path", "zh": "统一开弓路径"},
-        cue={"ja": "拉手を毎回同じ線で顔へ運び、アンカーで大きく修正しない。", "en": "Bring the draw hand to the face on the same line; avoid a large correction at anchor.", "zh": "拉弦手每次沿同一路径到脸，不要在锚点处做大幅修正。"},
-        pass_fail={"ja": "PASS：アンカー到達時に肩・肘がほぼ完成。FAIL：満開で肘や肩を探し直す。", "en": "PASS: shoulder and elbow are nearly set on arrival at anchor. FAIL: you search for them at full draw.", "zh": "通过：到锚点时肩和肘基本就位；失败：满弓后还在重新找肩肘位置。"},
+        cue={"ja": "引き手を毎回同じ線で顔へ運び、アンカーで大きく修正しない。", "en": "Bring the draw hand to the face on the same line; avoid a large correction at anchor.", "zh": "拉弦手每次沿同一路径到脸，不要在锚点处做大幅修正。"},
+        pass_fail={"ja": "PASS：アンカー到達時に肩・肘がほぼ完成。FAIL：フルドローで肘や肩を探し直す。", "en": "PASS: shoulder and elbow are nearly set on arrival at anchor. FAIL: you search for them at full draw.", "zh": "通过：到锚点时肩和肘基本就位；失败：满弓后还在重新找肩肘位置。"},
         fallback={"ja": "素引き1回。軽く滑らかに、同じ始点から同じ終点だけを確認する。", "en": "Do one blank draw: light and smooth, checking only the same start and finish points.", "zh": "空拉一次：轻、顺，只检查起点和终点是否一致。"},
-        why={"ja": "満開での大きな修正は首・肩に余計な緊張を作り、離れを不安定にします。", "en": "Large full-draw corrections add neck and shoulder tension and make release less repeatable.", "zh": "满弓后的大幅修正会增加颈肩张力，使撒放更不稳定。"},
-        summary={"ja": "本書は、同じ筋肉の読み込み方を作るため、滑らかで単純なTドローと一定の拉手経路を勧めています。", "en": "The book recommends a simple, smooth T-draw and a repeatable hand path so the muscles load the same way.", "zh": "书中建议使用简单顺畅的 T 型开弓和固定拉手路径，让肌肉每次以同样方式加载。"},
+        why={"ja": "フルドローでの大きな修正は首・肩に余計な緊張を作り、離れを不安定にします。", "en": "Large full-draw corrections add neck and shoulder tension and make release less repeatable.", "zh": "满弓后的大幅修正会增加颈肩张力，使撒放更不稳定。"},
+        summary={"ja": "本書は、同じ筋肉の読み込み方を作るため、滑らかで単純なTドローと一定の引き手の経路を勧めています。", "en": "The book recommends a simple, smooth T-draw and a repeatable hand path so the muscles load the same way.", "zh": "书中建议使用简单顺畅的 T 型开弓和固定拉手路径，让肌肉每次以同样方式加载。"},
         drill_name={"ja": "45秒・始点と終点", "en": "45s · Same start, same finish", "zh": "45秒 · 同起点同终点"},
         drill_how={"ja": "弓腕内側への軽い接触を始点にし、同じ経路でアンカーへ5回運んで下ろす。", "en": "Use a light touch near the inside of the bow arm as the start reference; travel to anchor on the same path five times.", "zh": "用拉弦手轻触弓臂内侧作为起点，沿同一路径到锚点，重复5次后放下。"},
         duration_s=45,
@@ -366,25 +356,14 @@ def _ratio(metrics: Dict[str, Any], key: str, raw_key: str) -> float:
 
 
 def _comparable_log(log: List[Dict[str, Any]], context: Optional[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    if not context:
-        return list(log or [])
-    distance = context.get("distance_m")
-    target_face = context.get("target_face")
-    return [
-        entry
-        for entry in (log or [])
-        if isinstance(entry, dict)
-        and (distance is None or entry.get("distance_m") == distance)
-        and (target_face is None or entry.get("target_face") == target_face)
-    ]
-
-
-def _last_metrics(log: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
-    for entry in reversed(log or []):
-        metrics = entry.get("metrics") if isinstance(entry, dict) else None
-        if isinstance(metrics, dict):
-            return metrics
-    return None
+    """Saved ends shot under the same conditions as the current one."""
+    entries = [entry for entry in (log or []) if isinstance(entry, dict)]
+    for key in ("distance_m", "target_face", "bow"):
+        wanted = (context or {}).get(key)
+        if wanted is not None:
+            # Logs from the first version did not record the bow type.
+            entries = [entry for entry in entries if entry.get(key, wanted) == wanted]
+    return entries
 
 
 def _recent_source_ids(log: List[Dict[str, Any]], limit: int = 4) -> List[str]:
@@ -400,27 +379,6 @@ def _recent_source_ids(log: List[Dict[str, Any]], limit: int = 4) -> List[str]:
         if len(ids) >= limit:
             break
     return ids
-
-
-def _last_advice(log: List[Dict[str, Any]]) -> Dict[str, Any]:
-    for entry in reversed(log or []):
-        advice = entry.get("advice") if isinstance(entry, dict) else None
-        if isinstance(advice, dict):
-            return advice
-    return {}
-
-
-def _recent_diagnoses(log: List[Dict[str, Any]], limit: int = 3) -> List[str]:
-    keys: List[str] = []
-    for entry in reversed(log or []):
-        advice = entry.get("advice", {}) if isinstance(entry, dict) else {}
-        diagnosis = advice.get("diagnosis", {}) if isinstance(advice, dict) else {}
-        key = diagnosis.get("key") if isinstance(diagnosis, dict) else None
-        if key:
-            keys.append(str(key))
-        if len(keys) >= limit:
-            break
-    return keys
 
 
 def _direction(lang: str, dx: float, dy: float) -> str:
@@ -462,14 +420,14 @@ def _diagnose(metrics: Dict[str, Any], shape: str, scoring: Dict[str, Any]) -> D
 
     tight = spread_ratio <= 0.085
     loose = spread_ratio >= 0.135
+    # ``shape`` is only horizontal or vertical when the difference is larger
+    # than chance explains for this many arrows (see evidence.group_axis).
     if bool(outlier.get("present")):
         key = "single_outlier"
     elif tight and offset_ratio >= 0.10:
         key = "tight_offset"
-    elif shape == "horizontal" and sx > sy * 1.35:
-        key = "horizontal"
-    elif shape == "vertical" and sy > sx * 1.35:
-        key = "vertical"
+    elif shape in {"horizontal", "vertical"}:
+        key = shape
     elif loose:
         key = "loose"
     elif tight or avg >= 8.7:
@@ -491,56 +449,110 @@ def _diagnose(metrics: Dict[str, Any], shape: str, scoring: Dict[str, Any]) -> D
         "anisotropy": anisotropy,
         "avg": avg,
         "outlier": outlier,
+        "axis": metrics.get("axis") or {},
     }
 
 
-def _trend(lang: str, current: Dict[str, Any], previous: Optional[Dict[str, Any]]) -> Dict[str, str]:
-    if not previous:
-        return {"key": "first", "text": _text(lang, {"ja": "比較できる前回ログはまだありません。", "en": "No previous saved end is available for comparison.", "zh": "暂时没有可比较的上一组保存记录。"})}
-    prev = _ratio(previous, "spread_ratio", "spread")
-    now = float(current["spread_ratio"])
-    if prev <= 1e-6:
-        return {"key": "steady", "text": _text(lang, {"ja": "前回との差はまだ判定できません。", "en": "The change from the previous end is not yet measurable.", "zh": "暂时无法判断与上一组的变化。"})}
-    change = (now - prev) / prev
-    pct = abs(change) * 100
-    if change <= -0.10:
-        return {"key": "improving", "text": _text(lang, {"ja": f"前回より広がりが約{pct:.0f}%縮小。今は新しい修正を増やさない段階です。", "en": f"Spread is about {pct:.0f}% smaller than the last saved end; avoid adding another correction now.", "zh": f"散布比上一组缩小约{pct:.0f}%；此时不宜再增加新的修正。"})}
-    if change >= 0.15:
-        return {"key": "worse", "text": _text(lang, {"ja": f"前回より広がりが約{pct:.0f}%増加。課題を一つに戻します。", "en": f"Spread is about {pct:.0f}% larger than the last saved end; return to one task.", "zh": f"散布比上一组扩大约{pct:.0f}%；应回到单一课题。"})}
-    return {"key": "steady", "text": _text(lang, {"ja": "前回と広がりはほぼ同じ。同じ原因候補の別チェックへ進みます。", "en": "Spread is similar to the last saved end, so use a different check within the same issue.", "zh": "散布与上一组接近，因此在同一问题范围内换一个检查点。"})}
+def _trend(lang: str, points: Any, log: List[Dict[str, Any]]) -> Dict[str, str]:
+    """This end against the recent comparable ends, noise included."""
+    before = [entry_points(entry) for entry in log[-MAX_POOLED_ENDS:]]
+    result = compare_spread([points], before)
+    pct = abs(result["change"]) * 100
+    if result["verdict"] == "none":
+        return {"key": "first", "text": _text(lang, {
+            "ja": "同じ条件の記録がまだないため、比較できません。",
+            "en": "There is no saved end under the same conditions to compare with yet.",
+            "zh": "还没有相同条件的记录可以比较。",
+        })}
+    if result["verdict"] == "improving":
+        return {"key": "improving", "text": _text(lang, {
+            "ja": f"最近の同条件のエンドより散布が約{pct:.0f}%小さく、偶然では説明しにくい差です。",
+            "en": f"Spread is about {pct:.0f}% smaller than your recent comparable ends, more than chance usually produces.",
+            "zh": f"散布比最近同条件的几组小约 {pct:.0f}%，超出了随机波动的常见范围。",
+        })}
+    if result["verdict"] == "worse":
+        return {"key": "worse", "text": _text(lang, {
+            "ja": f"最近の同条件のエンドより散布が約{pct:.0f}%大きく、偶然では説明しにくい差です。",
+            "en": f"Spread is about {pct:.0f}% larger than your recent comparable ends, more than chance usually produces.",
+            "zh": f"散布比最近同条件的几组大约 {pct:.0f}%，超出了随机波动的常见范围。",
+        })}
+    sign = "+" if result["change"] >= 0 else "−"
+    return {"key": "steady", "text": _text(lang, {
+        "ja": f"最近の同条件のエンドとの差は{sign}{pct:.0f}%で、この矢数では偶然と区別できません。",
+        "en": f"The difference from your recent comparable ends is {sign}{pct:.0f}%, which this many arrows cannot tell apart from chance.",
+        "zh": f"与最近同条件的几组相差 {sign}{pct:.0f}%，以这个箭数还分不清是进步还是随机波动。",
+    })}
 
 
-def _previous_experiment(lang: str, diagnosis: Dict[str, Any], trend: Dict[str, str], log: List[Dict[str, Any]]) -> Dict[str, str]:
-    previous = _last_advice(log)
-    previous_diagnosis = previous.get("diagnosis", {}) if isinstance(previous, dict) else {}
-    if not previous or previous_diagnosis.get("key") != diagnosis["key"]:
+def _entry_source_id(entry: Dict[str, Any]) -> Optional[str]:
+    advice = entry.get("advice")
+    source = advice.get("book_source") if isinstance(advice, dict) else None
+    source_id = source.get("id") if isinstance(source, dict) else None
+    return str(source_id) if source_id in BOOK_CARDS else None
+
+
+def _entry_diagnosis(entry: Dict[str, Any]) -> Optional[str]:
+    advice = entry.get("advice")
+    diagnosis = advice.get("diagnosis") if isinstance(advice, dict) else None
+    key = diagnosis.get("key") if isinstance(diagnosis, dict) else None
+    return str(key) if key else None
+
+
+def _experiment(points: Any, log: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """Judge the cue the archer has been working on.
+
+    The advice saved with one end is what the next end tests. All consecutive
+    ends shot with the same cue are pooled and compared with the ends before.
+    """
+    if not log:
         return {}
-    status = trend["key"]
+    cue = _entry_source_id(log[-1])
+    if cue is None:
+        return {}
+    ends = 0
+    while ends < len(log) and _entry_source_id(log[-1 - ends]) == cue:
+        ends += 1
+    after = [points] + [entry_points(entry) for entry in log[len(log) - ends + 1:]]
+    before = [entry_points(entry) for entry in log[: len(log) - ends + 1][-MAX_POOLED_ENDS:]]
+    result = compare_spread(after, before)
+    if result["verdict"] == "none":
+        return {}
+    return {"cue": cue, "ends": ends, "key": _entry_diagnosis(log[-1]), **result}
+
+
+def _experiment_text(lang: str, experiment: Dict[str, Any], keep: bool) -> Dict[str, Any]:
+    if not experiment:
+        return {}
     verdicts = {
-        "improving": {
-            "ja": "暫定的に有効",
-            "en": "Provisionally effective",
-            "zh": "暂定有效",
-        },
-        "steady": {
-            "ja": "明確な効果なし",
-            "en": "No clear effect yet",
-            "zh": "暂未显示明显效果",
-        },
-        "worse": {
-            "ja": "今回は支持されない",
-            "en": "Not supported by this end",
-            "zh": "本组结果暂不支持",
-        },
+        "improving": {"ja": "効果あり", "en": "Working", "zh": "有效"},
+        "worse": {"ja": "効果なし。別の合図へ", "en": "Not working, so the cue changes", "zh": "没有帮助，换一个口令"},
+        "unclear": {"ja": "まだ判定できない", "en": "Too early to tell", "zh": "还分不出来"},
     }
-    if status not in verdicts:
-        return {}
+    ends = experiment["ends"]
+    pct = experiment["change"] * 100
+    detail = _text(lang, {
+        "ja": f"{ends}エンド試して散布は{pct:+.0f}%。",
+        "en": f"Spread changed {pct:+.0f}% over {ends} end(s) with this cue.",
+        "zh": f"用这个口令射了 {ends} 组，散布变化 {pct:+.0f}%。",
+    })
+    if experiment["verdict"] == "unclear":
+        detail += _text(lang, {
+            "ja": f"この矢数で差があると言えるのは約{experiment['needed'] * 100:.0f}%以上縮んだ時です。",
+            "en": f" With this many arrows, only a drop of about {experiment['needed'] * 100:.0f}% or more would count as real.",
+            "zh": f"以目前的箭数，要缩小约 {experiment['needed'] * 100:.0f}% 以上才算真的有变化。",
+        })
+        if keep:
+            detail += _text(lang, {
+                "ja": f"同じ合図を{ENDS_PER_TEST}エンドまで続けます。",
+                "en": f" Keep the same cue until you have {ENDS_PER_TEST} ends.",
+                "zh": f"先用同一个口令射满 {ENDS_PER_TEST} 组再判断。",
+            })
     return {
-        "status": status,
-        "verdict": _text(lang, verdicts[status]),
-        "title": str(previous.get("title", "")),
-        "cue": str(previous.get("single_cue", previous.get("cue", ""))),
-        "detail": trend["text"],
+        "status": experiment["verdict"],
+        "verdict": _text(lang, verdicts[experiment["verdict"]]),
+        "title": _text(lang, BOOK_CARDS[experiment["cue"]]["title"]),
+        "detail": detail,
+        "ends": ends,
     }
 
 
@@ -556,22 +568,44 @@ def _evidence(lang: str, diagnosis: Dict[str, Any]) -> str:
         improvement = float(outlier.get("improvement_ratio", 0.0) or 0.0) * 100
         core_pct = diagnosis["core_spread_ratio"] * 100
         return _text(lang, {
-            "ja": f"第{arrow_number}射を外すと、残りのコア散布は外径の{core_pct:.1f}%で、広がりが{improvement:.0f}%縮みます。全体崩れではなく単発の外れ候補です。",
+            "ja": f"{arrow_number}番の矢を外すと、残りのコア散布は外径の{core_pct:.1f}%で、広がりが{improvement:.0f}%縮みます。全体崩れではなく単発の外れ候補です。",
             "en": f"Removing arrow {arrow_number} leaves a core spread of {core_pct:.1f}% of target radius and reduces spread by {improvement:.0f}%. This looks like one escaped shot, not a whole-group collapse.",
-            "zh": f"去掉第 {arrow_number} 箭后，核心散布为靶半径的 {core_pct:.1f}%，整体散布缩小 {improvement:.0f}%。更像单箭失误，而不是整组动作崩溃。",
+            "zh": f"去掉 {arrow_number} 号箭后，核心散布为靶半径的 {core_pct:.1f}%，整体散布缩小 {improvement:.0f}%。更像单箭失误，而不是整组动作崩溃。",
         })
-    if key == "horizontal":
-        multiple = sx / max(sy, 1e-6)
-        return _text(lang, {"ja": f"横方向のばらつきは縦の{multiple:.1f}倍（sx {sx:.1f} / sy {sy:.1f}px）。", "en": f"Horizontal variation is {multiple:.1f}× vertical variation (sx {sx:.1f} / sy {sy:.1f}px).", "zh": f"横向波动是纵向的 {multiple:.1f} 倍（sx {sx:.1f} / sy {sy:.1f}px）。"})
-    if key == "vertical":
-        multiple = sy / max(sx, 1e-6)
-        return _text(lang, {"ja": f"縦方向のばらつきは横の{multiple:.1f}倍（sy {sy:.1f} / sx {sx:.1f}px）。", "en": f"Vertical variation is {multiple:.1f}× horizontal variation (sy {sy:.1f} / sx {sx:.1f}px).", "zh": f"纵向波动是横向的 {multiple:.1f} 倍（sy {sy:.1f} / sx {sx:.1f}px）。"})
+    if key in {"horizontal", "vertical"}:
+        axis = diagnosis["axis"]
+        low, high = sorted((max(sx, 1e-6), max(sy, 1e-6)))
+        ratio = float(axis.get("ratio") or high / low)
+        ends = int(axis.get("ends") or 1)
+        chance = axis.get("critical")
+        wide = _text(lang, {"ja": "横", "en": "Left-right", "zh": "左右"} if key == "horizontal" else {"ja": "縦", "en": "Up-down", "zh": "上下"})
+        narrow = _text(lang, {"ja": "縦", "en": "up-down", "zh": "上下"} if key == "horizontal" else {"ja": "横", "en": "left-right", "zh": "左右"})
+        text = _text(lang, {
+            "ja": f"{wide}方向の散布は{narrow}方向の{ratio:.1f}倍です（{ends}エンド分）。",
+            "en": f"{wide} spread is {ratio:.1f}× the {narrow} spread across {ends} end(s).",
+            "zh": f"{wide}散布是{narrow}散布的 {ratio:.1f} 倍（合并 {ends} 组）。",
+        })
+        if chance:
+            text += _text(lang, {
+                "ja": f"偶然だけなら通常{chance:.1f}倍までです。",
+                "en": f" Chance alone usually stays under {chance:.1f}×.",
+                "zh": f"纯属随机时一般不超过 {chance:.1f} 倍。",
+            })
+        return text
     if key == "tight_offset":
         return _text(lang, {"ja": f"広がりは外径の{spread_pct:.1f}%と小さい一方、中心から{direction}へ{offset_pct:.1f}%ずれています。", "en": f"The group is compact ({spread_pct:.1f}% of target radius) but sits {offset_pct:.1f}% off-centre toward {direction}.", "zh": f"箭群较紧（散布为靶半径的 {spread_pct:.1f}%），但整体向{direction}偏离 {offset_pct:.1f}%。"})
     if key == "loose":
         return _text(lang, {"ja": f"平均的な広がりは外径の{spread_pct:.1f}%、平均点は{diagnosis['avg']:.2f}。全体課題を優先します。", "en": f"Average spread is {spread_pct:.1f}% of target radius and average score is {diagnosis['avg']:.2f}; prioritize a whole-shot task.", "zh": f"平均散布为靶半径的 {spread_pct:.1f}%，平均分 {diagnosis['avg']:.2f}；应优先处理整体动作。"})
     if key == "protect":
         return _text(lang, {"ja": f"広がりは外径の{spread_pct:.1f}%、平均点は{diagnosis['avg']:.2f}。大きな変更より再現性を守ります。", "en": f"Spread is {spread_pct:.1f}% of target radius with a {diagnosis['avg']:.2f} average; protect repeatability rather than make a large change.", "zh": f"散布为靶半径的 {spread_pct:.1f}%，平均分 {diagnosis['avg']:.2f}；现在应守住重复性，而不是大改动作。"})
+    suspected = diagnosis["axis"].get("suspected")
+    if suspected:
+        direction = _text(lang, {"ja": "横", "en": "left-right", "zh": "左右"} if suspected == "horizontal" else {"ja": "縦", "en": "up-down", "zh": "上下"})
+        return _text(lang, {
+            "ja": f"{direction}に広がって見えますが、この矢数では偶然と区別できません。同じ条件で数エンド保存すると判定できます。",
+            "en": f"The group looks wider {direction}, but this many arrows cannot rule out chance. Save a few more ends under the same conditions to find out.",
+            "zh": f"看起来偏{direction}散开，但以这个箭数还不能排除是随机。同条件多保存几组就能判断。",
+        })
     return _text(lang, {"ja": f"広がりは外径の{spread_pct:.1f}%で、強い一方向性はありません。基準の再現性を確認します。", "en": f"Spread is {spread_pct:.1f}% of target radius without one dominant axis; check repeatable references.", "zh": f"散布为靶半径的 {spread_pct:.1f}%，没有明显单一方向；应检查参考点的重复性。"})
 
 
@@ -715,7 +749,10 @@ def _do_not_change(lang: str, diagnosis: Dict[str, Any]) -> str:
 def _confidence(lang: str, diagnosis: Dict[str, Any], quality: Optional[Dict[str, Any]], repeated: bool, self_report: str) -> Dict[str, str]:
     quality_score = float((quality or {}).get("score", 0.75) or 0.0)
     n = diagnosis["n"]
-    strong_pattern = diagnosis["key"] == "single_outlier" or diagnosis["anisotropy"] >= 1.8 or diagnosis["offset_ratio"] >= 0.14
+    strong_pattern = (
+        diagnosis["key"] in {"single_outlier", "horizontal", "vertical"}
+        or diagnosis["offset_ratio"] >= 0.14
+    )
     if quality_score < 0.55 or n < 5:
         level = "low"
     elif repeated and (strong_pattern or self_report != "none"):
@@ -737,66 +774,96 @@ def _confidence(lang: str, diagnosis: Dict[str, Any], quality: Optional[Dict[str
     return {"level": level, "label": _text(lang, labels[level]), "reason": _text(lang, reasons[level])}
 
 
+# What an archer can say they are working on, and the card that trains it.
+FOCUS_CARDS = {
+    "grip": "bow_hand_relaxed",
+    "string": "string_vertical",
+    "release": "release_from_back",
+    "anchor": "anchor_balance",
+    "posture": "body_alignment",
+    "focus": "focus_trigger",
+}
+
+
 def _profile_boosts(profile: Dict[str, Any]) -> Dict[str, float]:
-    profile_text = " ".join(str(profile.get(k, "")) for k in ("goals", "recurring_issues", "constraints")).lower()
-    groups = {
-        "bow_hand_relaxed": ("grip", "bow hand", "握弓", "弓手", "グリップ"),
-        "string_vertical": ("string", "弦", "弦像"),
-        "release_from_back": ("release", "撒放", "离弦", "リリース", "離れ"),
-        "anchor_balance": ("anchor", "锚点", "アンカー"),
-        "body_alignment": ("shoulder", "肩", "alignment", "姿勢", "站姿"),
-        "focus_trigger": ("focus", "mental", "集中", "心理", "专注"),
-    }
-    return {card_id: 3.0 for card_id, words in groups.items() if any(word in profile_text for word in words)}
+    return {FOCUS_CARDS[item]: 3.0 for item in profile.get("focus") or [] if item in FOCUS_CARDS}
+
+
+def _suits_bow(card_id: str, bow: str) -> bool:
+    """Skip advice about equipment the archer does not use."""
+    if bow == "barebow":
+        return card_id != "group_then_adjust"  # no sight
+    if bow == "compound":
+        return card_id not in {"string_vertical", "release_from_back"}  # finger release
+    return True
+
+
+def _keep_testing(diagnosis: Dict[str, Any], experiment: Dict[str, Any], self_report: str) -> bool:
+    """Stay with a cue until it has had a fair test."""
+    if not experiment or self_report in SELF_REPORT_CARD:
+        return False
+    whole_group = {"loose", "reference"}
+    key, tested = diagnosis["key"], experiment["key"]
+    if key != tested and not {key, tested} <= whole_group:
+        return False
+    if experiment["verdict"] == "improving":
+        return experiment["ends"] < 2 * ENDS_PER_TEST
+    return experiment["verdict"] == "unclear" and experiment["ends"] < ENDS_PER_TEST
 
 
 def _pick_card(
     diagnosis: Dict[str, Any],
     profile: Dict[str, Any],
     log: List[Dict[str, Any]],
-    trend: Dict[str, str],
+    experiment: Dict[str, Any],
     self_report: str,
 ) -> str:
     key = str(diagnosis["key"])
+    bow = str(profile.get("bow", "recurve")).lower()
     candidates = list(DIAGNOSIS_CANDIDATES[key])
-    recent_diagnoses = _recent_diagnoses(log)
-    if len(recent_diagnoses) >= 2 and recent_diagnoses[:2] == [key, key] and key not in {"protect", "tight_offset"}:
+    if key == "tight_offset" and bow == "barebow":
+        candidates.insert(0, "anchor_balance")
+    if experiment and experiment["key"] == key and key not in {"protect", "tight_offset"}:
+        # The same issue outlived a full test: record a clean A/B comparison.
         candidates.insert(0, "diary_experiment")
-    if trend["key"] == "improving" and key not in {"tight_offset", "protect"}:
-        candidates.insert(0, "finish_to_target")
-    if trend["key"] == "worse" and key in {"loose", "reference"}:
-        candidates.insert(0, "scoreless_groups")
+        if experiment["verdict"] == "worse" and key in {"loose", "reference"}:
+            candidates.insert(0, "scoreless_groups")
     reported_card = SELF_REPORT_CARD.get(self_report)
     if reported_card:
-        # A direct shot-feel report is stronger evidence about the movement
-        # than geometry alone, so use it as the first controlled test.
+        # What the archer felt is stronger evidence about the movement than
+        # geometry alone, so it becomes the first controlled test.
         candidates.insert(0, reported_card)
-    elif trend["key"] == "improving" and recent_diagnoses and recent_diagnoses[0] == key:
-        # If the controlled check improved the same pattern, repeat it once
-        # instead of changing the technical cue immediately.
-        recent_sources = _recent_source_ids(log, limit=1)
-        if recent_sources and recent_sources[0] in BOOK_CARDS:
-            return recent_sources[0]
+    candidates = [card_id for card_id in candidates if _suits_bow(card_id, bow)]
 
     boosts = _profile_boosts(profile)
     recent_sources = _recent_source_ids(log)
     scores: Dict[str, float] = {}
     for index, card_id in enumerate(candidates):
         score = 20.0 - index + boosts.get(card_id, 0.0)
-        if card_id in recent_sources:
+        if card_id in recent_sources and card_id != reported_card:
             score -= 8.0 - min(recent_sources.index(card_id), 3)
         scores[card_id] = max(scores.get(card_id, -999.0), score)
     return max(scores, key=lambda card_id: (scores[card_id], -candidates.index(card_id)))
 
 
-def _localized_source(card: Dict[str, Any], lang: str, pdf_path: str) -> Dict[str, str]:
-    return {"id": card["id"], "title": "Archery: The Art of Repetition — Simon Needham", "chapter": _text(lang, CHAPTERS[card["chapter"]]), "pdf_pages": card["pages"], "summary": _text(lang, card["summary"]), "file": os.path.basename(pdf_path)}
+def _localized_source(card: Dict[str, Any], lang: str) -> Dict[str, str]:
+    return {"id": card["id"], "title": "Archery: The Art of Repetition — Simon Needham", "chapter": _text(lang, CHAPTERS[card["chapter"]]), "pdf_pages": card["pages"], "summary": _text(lang, card["summary"])}
 
 
 def _script(lang: str, cue: str, pass_fail: str, fallback: str, drill_name: str) -> str:
     labels = {"ja": ("一つの合図", "合格条件", "崩れたら", "すぐ行う練習"), "en": ("One cue", "Pass/fail", "If it breaks", "Immediate drill"), "zh": ("唯一口令", "通过/失败", "崩了就做", "立即练习")}
     a, b, c, d = labels.get(lang, labels["en"])
     return f"[{a}] {cue}\n[{b}] {pass_fail}\n[{c}] {fallback}\n[{d}] {drill_name}"
+
+
+def _caution(lang: str, self_report: str) -> str:
+    if self_report != "fatigue_or_pain":
+        return ""
+    return _text(lang, {
+        "ja": "痛みがある場合は、今日はここで射つのをやめてください。続く時は指導者や医療の専門家に相談を。疲れだけなら、休んでから近距離で軽く。",
+        "en": "If anything hurts, stop shooting for today, and see a coach or clinician if it continues. If you are only tired, rest first, then shoot lightly at short range.",
+        "zh": "如果是疼痛，今天就先停止射箭；持续不好请找教练或医生看看。如果只是累，先休息，再用近距离轻松射。",
+    })
 
 
 def _handedness_context(lang: str, handedness: str) -> str:
@@ -833,9 +900,10 @@ class CoachRAG:
         quality: Optional[Dict[str, Any]] = None,
         self_report: str = "none",
         session_context: Optional[Dict[str, Any]] = None,
+        points: Any = None,
     ) -> Dict[str, Any]:
         if self.cfg.mode == "rules":
-            arrow_count = max(1, int(metrics.get("n", 6) or 6))
+            arrow_count = len(scoring.get("scores") or []) or int(metrics.get("n") or 6)
             out = dict(base_advice)
             for key in ("title", "single_cue", "pass_fail", "fallback", "why"):
                 if isinstance(out.get(key), str):
@@ -851,16 +919,18 @@ class CoachRAG:
 
         comparable_log = _comparable_log(log, session_context)
         diagnosis = _diagnose(metrics, shape, scoring)
-        arrow_count = max(1, int(diagnosis.get("n", 6) or 6))
-        recent_diagnoses = _recent_diagnoses(comparable_log)
-        repeated = bool(recent_diagnoses and recent_diagnoses[0] == diagnosis["key"])
-        trend = _trend(lang, diagnosis, _last_metrics(comparable_log))
-        previous_experiment = _previous_experiment(lang, diagnosis, trend, comparable_log)
-        card_id = _pick_card(diagnosis, user_profile or {}, comparable_log, trend, self_report)
-
-        bow = str((user_profile or {}).get("bow", "recurve")).lower()
-        if card_id == "group_then_adjust" and bow == "barebow":
-            card_id = "anchor_balance"
+        # Misses count as shots, even though they have no position.
+        arrow_count = len(scoring.get("scores") or []) or diagnosis["n"]
+        profile = user_profile or {}
+        repeated = bool(comparable_log) and _entry_diagnosis(comparable_log[-1]) == diagnosis["key"]
+        trend = _trend(lang, points, comparable_log)
+        experiment = _experiment(points, comparable_log)
+        keep = _keep_testing(diagnosis, experiment, self_report)
+        if keep and _suits_bow(experiment["cue"], str(profile.get("bow", "recurve")).lower()):
+            card_id = experiment["cue"]
+        else:
+            keep = False
+            card_id = _pick_card(diagnosis, profile, comparable_log, experiment, self_report)
 
         card = BOOK_CARDS[card_id]
         cue = _adapt_arrow_count(_text(lang, card["cue"]), lang, arrow_count)
@@ -868,7 +938,7 @@ class CoachRAG:
         fallback = _adapt_arrow_count(_text(lang, card["fallback"]), lang, arrow_count)
         drill_name = _adapt_arrow_count(_text(lang, card["drill_name"]), lang, arrow_count)
         drill_how = _adapt_arrow_count(_text(lang, card["drill_how"]), lang, arrow_count)
-        source = _localized_source(card, lang, self.cfg.pdf_path)
+        source = _localized_source(card, lang)
         confidence = _confidence(lang, diagnosis, quality, repeated, self_report)
         self_report_label = _text(lang, SELF_REPORT_LABELS.get(self_report, SELF_REPORT_LABELS["none"]))
 
@@ -902,7 +972,8 @@ class CoachRAG:
                 "alternative_hypotheses": _alternative_hypotheses(lang, diagnosis),
                 "do_not_change": _do_not_change(lang, diagnosis),
                 "selected_by": "self_report" if self_report in SELF_REPORT_CARD else "group_pattern",
-                "previous_experiment": previous_experiment,
+                "previous_experiment": _experiment_text(lang, experiment, keep),
+                "caution": _caution(lang, self_report),
             },
             "book_source": source,
             "book_sources": [source],

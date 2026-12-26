@@ -1,7 +1,10 @@
 import unittest
+from datetime import datetime
 
+from src.analysis import analyze_end, sight_correction
 from src.coach import CoachConfig, CoachRAG
-
+from src.storage import make_log_entry
+from tests.helpers import as_points
 
 BASE = {
     "title": "base",
@@ -77,34 +80,6 @@ class BookCoachTests(unittest.TestCase):
         self.assertEqual(len(ids), 5)
         self.assertNotEqual(horizontal["single_cue"], vertical["single_cue"])
 
-    def test_saved_history_rotates_within_the_same_relevant_issue(self):
-        current_metrics = metrics(spread=42, sx=40, sy=9)
-        first = advice_for(current_metrics, "horizontal")
-        log = [{"metrics": current_metrics, "advice": first}]
-
-        second = advice_for(current_metrics, "horizontal", log=log)
-
-        self.assertEqual(second["diagnosis"]["key"], "horizontal")
-        self.assertNotEqual(first["book_source"]["id"], second["book_source"]["id"])
-        self.assertEqual(second["diagnosis"]["trend_key"], "steady")
-
-    def test_repeated_issue_becomes_a_recorded_experiment(self):
-        current_metrics = metrics(spread=42, sx=40, sy=9)
-        log = [
-            {
-                "metrics": current_metrics,
-                "advice": {"diagnosis": {"key": "horizontal"}, "book_source": {"id": "string_vertical"}},
-            },
-            {
-                "metrics": current_metrics,
-                "advice": {"diagnosis": {"key": "horizontal"}, "book_source": {"id": "bow_hand_relaxed"}},
-            },
-        ]
-
-        result = advice_for(current_metrics, "horizontal", log=log)
-
-        self.assertEqual(result["book_source"]["id"], "diary_experiment")
-
     def test_tight_offset_for_barebow_does_not_suggest_moving_a_sight(self):
         result = advice_for(metrics(spread=14, sx=10, sy=9, dx=80), "round", bow="barebow")
 
@@ -151,7 +126,7 @@ class BookCoachTests(unittest.TestCase):
 
         self.assertEqual(result["diagnosis"]["key"], "single_outlier")
         self.assertEqual(result["book_source"]["id"], "feel_then_check")
-        self.assertIn("第 6 箭", result["diagnosis"]["evidence"])
+        self.assertIn("6 号箭", result["diagnosis"]["evidence"])
         self.assertIn("不要因为一支异常箭", result["feedback"]["do_not_change"])
 
     def test_coaching_uses_the_detected_five_arrow_end_size(self):
@@ -232,26 +207,88 @@ class BookCoachTests(unittest.TestCase):
 
         self.assertEqual(result["diagnosis"]["confidence"], "high")
 
-    def test_an_improving_experiment_is_repeated_and_marked_effective(self):
-        previous_metrics = metrics(spread=50, sx=46, sy=10)
-        previous = advice_for(previous_metrics, "horizontal")
-        log = [{
-            "distance_m": 30,
-            "target_face": "80cm_10ring",
-            "metrics": previous_metrics,
-            "advice": previous,
-        }]
 
-        result = advice_for(
-            metrics(spread=42, sx=39, sy=9),
-            "horizontal",
-            log=log,
-            session_context={"distance_m": 30, "target_face": "80cm_10ring"},
-        )
 
-        self.assertEqual(result["diagnosis"]["trend_key"], "improving")
-        self.assertEqual(result["book_source"]["id"], previous["book_source"]["id"])
-        self.assertEqual(result["feedback"]["previous_experiment"]["verdict"], "暂定有效")
+def cross(sx, sy):
+    """Six arrows with exactly this spread in each axis."""
+    return as_points([(450 - sx, 450), (450 + sx, 450), (450, 450 - sy), (450, 450 + sy),
+                      (450 - sx * 0.7, 450 + sy * 0.7), (450 + sx * 0.7, 450 - sy * 0.7)])
+
+
+class CueTestingTests(unittest.TestCase):
+    """One cue is held for three ends, then judged against the ends before."""
+
+    def shoot(self, log, points, **options):
+        result = analyze_end(points, face_key="80cm_10ring", distance_m=30, lang="zh", log=log, **options)
+        log.append(make_log_entry(
+            entry_id=str(len(log)), now=datetime(2026, 1, 1), distance_m=30, handedness="right",
+            target_face="80cm_10ring", bow="recurve", points=points, result=result,
+        ))
+        return result["advice"]
+
+    def test_a_cue_is_kept_for_three_ends_then_replaced(self):
+        log = []
+        cues = [self.shoot(log, cross(60, 12))["book_source"]["id"] for _ in range(5)]
+        self.assertEqual(cues[0], "string_vertical")
+        self.assertEqual(cues[:3], [cues[0]] * 3)
+        self.assertEqual(cues[3], "diary_experiment")
+        self.assertEqual(cues[4], "diary_experiment")
+
+    def test_a_cue_that_works_is_marked_and_kept(self):
+        log = []
+        first = self.shoot(log, cross(90, 18))
+        self.shoot(log, cross(30, 6))
+        self.shoot(log, cross(30, 6))
+        advice = self.shoot(log, cross(30, 6))
+        self.assertEqual(advice["feedback"]["previous_experiment"]["status"], "improving")
+        self.assertEqual(advice["book_source"]["id"], first["book_source"]["id"])
+
+    def test_a_small_change_is_not_called_progress(self):
+        log = []
+        self.shoot(log, cross(50, 10))
+        advice = self.shoot(log, cross(42, 9))
+        self.assertEqual(advice["feedback"]["previous_experiment"]["status"], "unclear")
+        self.assertEqual(advice["diagnosis"]["trend_key"], "steady")
+
+    def test_what_the_archer_felt_overrides_a_running_test(self):
+        log = []
+        self.shoot(log, cross(60, 12))
+        advice = self.shoot(log, cross(60, 12), self_report="anchor_unclear")
+        self.assertEqual(advice["book_source"]["id"], "anchor_balance")
+
+    def test_compound_archers_get_no_finger_release_advice(self):
+        advice = self.shoot([], cross(60, 12), profile={"bow": "compound"})
+        self.assertEqual(advice["diagnosis"]["key"], "horizontal")
+        self.assertEqual(advice["book_source"]["id"], "bow_hand_relaxed")
+
+    def test_pain_gets_a_warning_before_any_drill(self):
+        advice = self.shoot([], cross(60, 12), self_report="fatigue_or_pain")
+        self.assertIn("停止射箭", advice["feedback"]["caution"])
+
+    def test_chosen_focus_moves_that_card_up(self):
+        advice = self.shoot([], cross(60, 12), profile={"focus": ["grip"]})
+        self.assertEqual(advice["book_source"]["id"], "bow_hand_relaxed")
+
+    def test_rules_mode_recognises_a_loose_group(self):
+        result = analyze_end(cross(110, 110), face_key="80cm_10ring", distance_m=30, coach_mode="rules")
+        self.assertEqual(result["advice"]["tag"], "subtract_tension")
+
+
+class SightTests(unittest.TestCase):
+    def test_pin_travel_follows_similar_triangles(self):
+        # 40.5 px right and up on an 80 cm face is 4 cm; at 30 m with the pin
+        # 90 cm from the eye that is 40 mm * 0.9 / 30 = 1.2 mm.
+        move = sight_correction({"offset": {"dx": 40.5, "dy": -40.5}}, "80cm_10ring", 30, 90)
+        self.assertAlmostEqual(move["dx_cm"], 4.0)
+        self.assertAlmostEqual(move["pin_x_mm"], 1.2)
+        self.assertAlmostEqual(move["pin_y_mm"], 1.2)
+
+    def test_only_a_tight_displaced_group_gets_a_sight_change(self):
+        shifted = [{"x": p["x"] + 70, "y": p["y"]} for p in cross(15, 15)]
+        options = {"face_key": "80cm_10ring", "distance_m": 30}
+        self.assertIsNotNone(analyze_end(shifted, **options)["sight"])
+        self.assertIsNone(analyze_end(shifted, **options, profile={"bow": "barebow"})["sight"])
+        self.assertIsNone(analyze_end(cross(15, 15), **options)["sight"])
 
 
 if __name__ == "__main__":

@@ -2,9 +2,10 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import List, Tuple, Dict, Optional, Sequence
-import numpy as np
+from typing import Dict, List, Optional, Sequence, Tuple
+
 import cv2
+import numpy as np
 
 from .cv_utils import normalize_hough_circles, normalize_hough_lines
 

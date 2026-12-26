@@ -1,99 +1,144 @@
 # src/state.py
+"""Session state. ``settings`` and ``log`` are mirrored to the browser."""
+from __future__ import annotations
+
+import json
 from copy import deepcopy
+from datetime import datetime, timezone
+from typing import Any, Dict, Optional
+from zoneinfo import ZoneInfo
 
 import streamlit as st
 
-DEFAULTS = {
-    "step": "language",
-    "language": "ja",  # "ja" | "en" | "zh"
-    "handedness": "right",  # right / left
+from .analysis import DEFAULT_SIGHT_CM
+from .coach import FOCUS_CARDS
+from .scoring import DEFAULT_SHAFT_MM
+from .storage import clean_log, merge_logs, new_id
+from .target_face import DEFAULT_FACE, TARGET_FACES
 
+STORE_KEY = "archery-next-end"
+LANGUAGES = {"ja": "日本語", "en": "English", "zh": "中文"}
+BOWS = ("recurve", "compound", "barebow")
+SELF_REPORTS = (
+    "none", "bow_hand_tense", "anchor_unclear", "release_forced", "aim_too_long",
+    "bow_arm_dropped", "fatigue_or_pain", "wind_or_equipment",
+)
+
+DEFAULT_SETTINGS: Dict[str, Any] = {
+    "language": "ja",
+    "handedness": "right",
+    "bow": "recurve",
     "distance_m": 30,
-    "arrows_per_end": 6,
-
-    # NEW: image input mode
-    "image_mode": "upload",  # "upload" | "camera"
-
-    # Target face (expandable)
-    "target_face": "80cm_10ring",
-
-    # user-confirmed hit points
-    "points": [],  # list of dicts: {"x": float, "y": float}
-    "canvas_revision": 0,
-
-    # last result: metrics + scoring + advice
-    "last_result": None,
-
-    # Optional shot-feel observation for the current end. Geometry can show a
-    # pattern, but the archer's own observation is needed to test a cause.
-    "end_self_report": "none",
-
-    # history
-    "log": [],
-
-    # cv cache
-    "cv_cache_key": None,
-    "warped_image_rgb": None,
-    "overlay_image_rgb": None,
-    "auto_points": None,
-    "warp_debug": None,
-    "cv_detection_mode": None,
-    "detected_arrow_count": None,
-
-    # NEW: coaching profile ("之前登录的内容")
-    "user_profile": {
-        "name": "",
-        "bow": "recurve",
-        "experience_months": 3,
-        "dominant_eye": "",
-        "goals": "",
-        "recurring_issues": "",
-        "constraints": "",
-        "language_style": "tight",  # "tight" | "gentle" | "technical"
-    },
-
-    # NEW: coach settings
-    "coach_version": 2,
-    "coach_mode": "book",  # "book" | "rules"
-    "coach_pdf_path": "docs/Archery The Art of Repetition (Simon Needham ).pdf",
-    "coach_gguf_path": "models/llm.gguf",
-    "coach_router": "fine",  # "coarse" | "fine"
+    "arrows": 6,
+    "target_face": DEFAULT_FACE,
+    "shaft_mm": DEFAULT_SHAFT_MM,
+    "sight_cm": DEFAULT_SIGHT_CM,
+    "coach_mode": "book",
+    "focus": [],
 }
+_CHOICES = {
+    "language": LANGUAGES,
+    "handedness": ("right", "left"),
+    "bow": BOWS,
+    "target_face": TARGET_FACES,
+    "coach_mode": ("book", "rules"),
+}
+NUMBER_LIMITS = {"distance_m": (3, 90), "arrows": (3, 12), "shaft_mm": (3.0, 9.5), "sight_cm": (50, 120)}
 
 
-def init_state():
-    needs_coach_migration = "coach_version" not in st.session_state
-    for k, v in DEFAULTS.items():
-        if k not in st.session_state:
-            # Lists and profile dictionaries must not be shared by concurrent
-            # Streamlit sessions.
-            st.session_state[k] = deepcopy(v)
-    if needs_coach_migration:
-        # Sessions created before v2 defaulted to the four-template rules
-        # coach. Migrate once; later user choices between book/rules persist.
-        st.session_state["coach_mode"] = "book"
+def blank_end() -> Dict[str, Any]:
+    return {
+        "id": new_id(),
+        "rev": new_id(),  # changes whenever the editor must reload its points
+        "source": "upload",
+        "photo_key": None,
+        "photo": None,
+        "error": None,
+        "mode": None,
+        "found": 0,  # points suggested from the photo
+        "quality": None,
+        "debug": {},
+        "points": [],
+        "transform": [0.0, 0.0, 1.0],
+        "rest_missed": False,
+        "self_report": "none",
+        "confirmed": False,
+    }
 
 
-def reset_shot():
-    st.session_state.points = []
-    st.session_state.last_result = None
-    st.session_state.end_self_report = "none"
+def clean_settings(raw: Any) -> Dict[str, Any]:
+    """Accept only known settings with valid values from browser storage."""
+    settings = deepcopy(DEFAULT_SETTINGS)
+    for key, value in raw.items() if isinstance(raw, dict) else ():
+        if key in _CHOICES:
+            if isinstance(value, str) and value in _CHOICES[key]:
+                settings[key] = value
+        elif key in NUMBER_LIMITS:
+            low, high = NUMBER_LIMITS[key]
+            if isinstance(value, (int, float)) and not isinstance(value, bool) and low <= value <= high:
+                settings[key] = type(DEFAULT_SETTINGS[key])(value)
+        elif key == "focus" and isinstance(value, list):
+            settings[key] = [item for item in value if isinstance(item, str) and item in FOCUS_CARDS]
+    return settings
 
 
-def reset_cv_cache():
-    st.session_state.cv_cache_key = None
-    st.session_state.warped_image_rgb = None
-    st.session_state.overlay_image_rgb = None
-    st.session_state.auto_points = None
-    st.session_state.warp_debug = None
-    st.session_state.cv_quality = None
-    st.session_state.cv_detection_mode = None
-    st.session_state.detected_arrow_count = None
-    st.session_state._geom_center = None
-    st.session_state._geom_outer = None
-    st.session_state._rect_photo_bgr = None
-    st.session_state._M_rect_to_canon = None
+def guess_language(locale: Optional[str]) -> str:
+    prefix = (locale or "").lower()[:2]
+    if prefix in LANGUAGES:
+        return prefix
+    return "en" if prefix else DEFAULT_SETTINGS["language"]
 
 
-def goto_step(step: str):
-    st.session_state.step = step
+def init_state() -> None:
+    state = st.session_state
+    if "settings" not in state:
+        state["settings"] = {
+            **deepcopy(DEFAULT_SETTINGS),
+            "language": guess_language(getattr(st.context, "locale", None)),
+        }
+    if "log" not in state:
+        state["log"] = []
+    if "end" not in state:
+        state["end"] = blank_end()
+    if "hydrated" not in state:
+        state["hydrated"] = False
+
+
+def start_new_end() -> None:
+    source = st.session_state["end"]["source"]
+    st.session_state["end"] = {**blank_end(), "source": source}
+
+
+def store_text() -> Optional[str]:
+    """What to write to the browser; nothing until its old data was read."""
+    if not st.session_state["hydrated"]:
+        return None
+    return json.dumps(
+        {"settings": st.session_state["settings"], "log": st.session_state["log"]},
+        ensure_ascii=False,
+        separators=(",", ":"),
+    )
+
+
+def hydrate(text: Optional[str]) -> None:
+    """Load what this browser saved earlier, keeping ends added meanwhile."""
+    st.session_state["hydrated"] = True
+    if not text:
+        return
+    try:
+        raw = json.loads(text)
+    except (TypeError, json.JSONDecodeError):
+        return
+    if not isinstance(raw, dict):
+        return
+    if isinstance(raw.get("settings"), dict):
+        st.session_state["settings"] = clean_settings(raw["settings"])
+    st.session_state["log"], _ = merge_logs(clean_log(raw.get("log")), st.session_state["log"])
+
+
+def local_now() -> datetime:
+    """The archer's clock; the server usually runs on UTC."""
+    try:
+        return datetime.now(ZoneInfo(st.context.timezone))
+    except Exception:  # no browser context, or an unknown zone name
+        return datetime.now(timezone.utc).astimezone()

@@ -1,11 +1,10 @@
 import unittest
-from unittest.mock import patch
 from pathlib import Path
+from unittest.mock import patch
 
 import cv2
 import numpy as np
 
-from src.cv_utils import normalize_hough_circles, normalize_hough_lines
 from src.cv_target import (
     _detect_arrow_present,
     _detect_x_center,
@@ -17,8 +16,8 @@ from src.cv_target import (
     rectify_target,
     transform_points,
 )
-from src.refine_points import _best_arrow_segment_in_roi
-from src.target_face import render_target_face_bgr
+from src.cv_utils import normalize_hough_circles, normalize_hough_lines
+from tests.helpers import render_face
 
 
 class NormalizeHoughLinesTests(unittest.TestCase):
@@ -94,18 +93,6 @@ class HoughFallbackTests(unittest.TestCase):
         self.assertEqual(radius, 80.0)
         self.assertTrue(debug["circle_found"])
 
-    @patch("src.refine_points.cv2.HoughLinesP")
-    @patch("src.refine_points.cv2.createLineSegmentDetector")
-    def test_refinement_hough_fallback_normalizes_shape(self, create_lsd, hough):
-        create_lsd.return_value.detect.return_value = (None, None, None, None)
-        hough.return_value = np.array([3, 4, 80, 90], dtype=np.int32)
-
-        line = _best_arrow_segment_in_roi(
-            np.zeros((120, 120), dtype=np.uint8), min_len=20
-        )
-
-        self.assertEqual(line, (3, 4, 80, 90))
-
 
 class HitCandidateAccuracyTests(unittest.TestCase):
     def setUp(self):
@@ -120,14 +107,7 @@ class HitCandidateAccuracyTests(unittest.TestCase):
             ],
             dtype=np.float32,
         )
-        self.clean_target = render_target_face_bgr(
-            "80cm_10ring",
-            size=900,
-            center=(450.0, 450.0),
-            outer_radius=405.0,
-            draw_ring_lines=True,
-            ring_line_thickness=2,
-        )
+        self.clean_target = render_face()
 
     def _rectify_and_propose(self, bgr):
         result = rectify_target(cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB))
