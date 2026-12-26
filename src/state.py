@@ -33,7 +33,7 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     "target_face": DEFAULT_FACE,
     "shaft_mm": DEFAULT_SHAFT_MM,
     "sight_cm": DEFAULT_SIGHT_CM,
-    "coach_mode": "book",
+    "coach_mode": "ai",  # falls back to "book" when no model is configured
     "focus": [],
 }
 _CHOICES = {
@@ -41,7 +41,7 @@ _CHOICES = {
     "handedness": ("right", "left"),
     "bow": BOWS,
     "target_face": TARGET_FACES,
-    "coach_mode": ("book", "rules"),
+    "coach_mode": ("ai", "book", "rules"),
 }
 NUMBER_LIMITS = {"distance_m": (3, 90), "arrows": (3, 12), "shaft_mm": (3.0, 9.5), "sight_cm": (50, 120)}
 
@@ -54,15 +54,19 @@ def blank_end() -> Dict[str, Any]:
         "photo_key": None,
         "photo": None,
         "error": None,
-        "mode": None,
+        "face_found": False,
         "found": 0,  # points suggested from the photo
+        "unsure": [],
         "quality": None,
         "debug": {},
         "points": [],
         "transform": [0.0, 0.0, 1.0],
         "rest_missed": False,
         "self_report": "none",
+        "archer_note": "",
         "confirmed": False,
+        "ai": None,  # last answer of the language model for this end
+        "questions": [],
     }
 
 

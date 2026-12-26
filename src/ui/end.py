@@ -7,17 +7,21 @@ from typing import Any, Dict
 
 import streamlit as st
 
+from ..advisor import ask_coach, pages, tailored_advice, with_model
 from ..analysis import analyze_end
 from ..components import target_editor
+from ..llm import MAX_QUESTION, LLMError
 from ..photo import MAX_ARROWS, PhotoError, analyze_photo, clean_points, decode_photo, photo_key
 from ..scoring import score_end
 from ..state import NUMBER_LIMITS, SELF_REPORTS, local_now, start_new_end
 from ..storage import make_log_entry, new_id, upsert
 from ..target_face import TARGET_FACES, face_svg, get_face
-from .common import bound, face_name, names, offset_text, scorecard, settings, tr
+from .common import bound, face_name, model_coach, names, offset_text, scorecard, settings, tr
 
 logger = logging.getLogger(__name__)
 SOURCES = ("upload", "camera", "manual")
+MAX_MODEL_CALLS = 30  # per visit, so that one visitor cannot use up the free quota
+PAIN_WORDS = ("疼", "痛", "pain", "hurt", "ache")
 
 
 def _end() -> Dict[str, Any]:
@@ -32,7 +36,7 @@ def _misses(end: Dict[str, Any]) -> int:
     return _slots(end) - len(end["points"]) if end["rest_missed"] else 0
 
 
-def _result(end: Dict[str, Any]) -> Dict[str, Any]:
+def _calculated(end: Dict[str, Any]) -> Dict[str, Any]:
     chosen = settings()
     return analyze_end(
         end["points"],
@@ -45,19 +49,37 @@ def _result(end: Dict[str, Any]) -> Dict[str, Any]:
         handedness=chosen["handedness"],
         profile={"bow": chosen["bow"], "focus": chosen["focus"]},
         coach_mode=chosen["coach_mode"],
-        self_report=end["self_report"],
+        self_report=_report(end),
         quality=end["quality"],
         # An edited end must not be compared with its own earlier version.
         log=[entry for entry in st.session_state["log"] if entry["id"] != end["id"]],
     )
 
 
-# ---- callbacks: they run before the script, so the browser copy stays current
+def _report(end: Dict[str, Any]) -> str:
+    """Pain written in the note counts like pain chosen from the list."""
+    if any(word in end["archer_note"].lower() for word in PAIN_WORDS):
+        return "fatigue_or_pain"
+    return end["self_report"]
 
 
-def _save() -> None:
-    end, chosen = _end(), settings()
-    end["confirmed"] = True
+def _answer_key(end: Dict[str, Any]) -> list[Any]:
+    chosen = settings()
+    return [end["rev"], end["self_report"], end["archer_note"], end["rest_missed"], list(chosen["focus"]),
+            *(chosen[key] for key in ("language", "bow", "handedness", "target_face", "distance_m", "coach_mode",
+                                      "shaft_mm", "sight_cm"))]
+
+
+def _result(end: Dict[str, Any]) -> Dict[str, Any]:
+    result = _calculated(end)
+    answer = end["ai"]
+    if result["advice"] and answer and answer["key"] == _answer_key(end):
+        result["advice"] = with_model(result["advice"], answer["written"])
+    return result
+
+
+def _log_end(end: Dict[str, Any], result: Dict[str, Any]) -> None:
+    chosen = settings()
     entry = make_log_entry(
         entry_id=end["id"],
         now=local_now(),
@@ -66,10 +88,49 @@ def _save() -> None:
         target_face=chosen["target_face"],
         bow=chosen["bow"],
         points=end["points"],
-        result=_result(end),
+        result=result,
         self_report=end["self_report"],
     )
     st.session_state["log"] = upsert(st.session_state["log"], entry)
+
+
+def _may_call_model() -> bool:
+    used = st.session_state.get("model_calls", 0)
+    st.session_state["model_calls"] = used + 1
+    return used < MAX_MODEL_CALLS
+
+
+def _consult_model(end: Dict[str, Any], result: Dict[str, Any]) -> None:
+    """Ask once per version of the end, then show and store the answer."""
+    model = model_coach()
+    key = _answer_key(end)
+    # Pain gets the fixed warning and the gentle card, never a generated drill.
+    if not model or _report(end) == "fatigue_or_pain" or (end["ai"] and end["ai"]["key"] == key):
+        return
+    written = None
+    with st.spinner(tr("ai_thinking")):
+        try:
+            if not _may_call_model():
+                raise LLMError("visit limit reached")
+            written = tailored_advice(
+                *model, result, settings(), self_report=end["self_report"], archer_note=end["archer_note"]
+            )
+        except LLMError as exc:
+            logger.warning("Model advice unavailable: %s", exc)
+    end["ai"] = {"key": key, "written": written}
+    if written:
+        _log_end(end, _result(end))
+    st.rerun()
+
+
+# ---- callbacks: they run before the script, so the browser copy stays current
+
+
+def _save() -> None:
+    end = _end()
+    end["confirmed"] = True
+    _log_end(end, _result(end))
+
 
 
 def _edit() -> None:
@@ -87,6 +148,10 @@ def _set_source() -> None:
 
 def _set_missed() -> None:
     _end()["rest_missed"] = st.session_state["w_rest_missed"]
+
+
+def _set_note() -> None:
+    _end()["archer_note"] = st.session_state["w_archer_note"][:MAX_QUESTION]
 
 
 def _set_report() -> None:
@@ -119,8 +184,8 @@ def _load_photo(end: Dict[str, Any], file: Any) -> None:
     if key == end["photo_key"]:
         return
     fresh = {
-        "photo_key": key, "rev": new_id(), "photo": None, "points": [], "error": None, "mode": None,
-        "quality": None, "found": 0, "debug": {}, "transform": [0.0, 0.0, 1.0], "rest_missed": False,
+        "photo_key": key, "rev": new_id(), "photo": None, "points": [], "error": None, "unsure": [],
+        "face_found": False, "quality": None, "found": 0, "debug": {}, "transform": [0.0, 0.0, 1.0], "rest_missed": False,
     }
     try:
         with st.spinner(tr("processing_photo")):
@@ -133,25 +198,30 @@ def _load_photo(end: Dict[str, Any], file: Any) -> None:
     else:
         fresh.update(
             photo=photo.data_url, points=photo.points, found=len(photo.points),
-            mode=photo.mode, quality=photo.quality, debug=photo.debug,
+            face_found=photo.face_found, unsure=photo.unsure, quality=photo.quality, debug=photo.debug,
         )
-        if photo.mode == "visible_shafts" and len(photo.points) > settings()["arrows"]:
+        if len(photo.points) > settings()["arrows"]:
             settings()["arrows"] = len(photo.points)
     end.update(fresh)
 
 
 def _photo_message(end: Dict[str, Any]) -> None:
-    flags = set((end["quality"] or {}).get("flags", []))
-    if end["mode"] == "blur_rejected":
-        st.warning(tr("warn_blur"))
-    elif end["mode"] == "exposure_rejected":
-        st.warning(tr("warn_exposure"))
-    elif end["found"] == 0:
-        st.info(tr("found_none"))
-    elif end["mode"] == "visible_shafts":
-        st.info(tr("found_shafts", count=end["found"]))
+    flags = (end["quality"] or {}).get("flags", [])
+    if not end["face_found"]:
+        st.warning(tr("face_not_found"))
+        return
+    if end["found"]:
+        message = tr("found_shafts", count=end["found"])
+        if end["unsure"]:
+            message += tr("found_unsure", arrows=", ".join(str(index + 1) for index in end["unsure"]))
+        missing = int(settings()["arrows"]) - end["found"]
+        if missing > 0:
+            message += tr("found_short", count=missing)
+        st.info(message)
     else:
-        st.info(tr("found_marks", count=end["found"]))
+        st.info(tr("found_none"))
+    if "image_blur" in flags:
+        st.warning(tr("warn_blur"))
     if "alignment_uncertain" in flags:
         st.warning(tr("warn_alignment"))
 
@@ -240,6 +310,14 @@ def _record(end: Dict[str, Any]) -> None:
         on_change=_set_report,
         help=tr("end_self_report_help"),
     )
+    model = model_coach()
+    if model:
+        st.session_state["w_archer_note"] = end["archer_note"]
+        st.text_input(
+            tr("archer_note"), key="w_archer_note", on_change=_set_note, max_chars=MAX_QUESTION,
+            placeholder=tr("archer_note_example"),
+        )
+        st.caption(tr("ai_privacy", provider=model[0].provider))
     st.button(
         tr("save_end"), type="primary", width="stretch", on_click=_save, disabled=missing > 0 and not end["rest_missed"]
     )
@@ -270,6 +348,8 @@ def _advice(result: Dict[str, Any]) -> None:
 
     if feedback.get("caution"):
         st.error(feedback["caution"])
+    if model_coach() and not advice.get("written_by_model") and not feedback.get("caution"):
+        st.caption(tr("ai_unavailable"))
     st.subheader(advice["title"], anchor=False)
     with st.container(border=True):
         st.markdown(f"#### {advice['single_cue']}")
@@ -306,11 +386,42 @@ def _advice(result: Dict[str, Any]) -> None:
             st.caption(diagnosis["handedness_context"])
         source = advice.get("book_source") or {}
         if source:
-            st.markdown(
-                f"**{tr('coach_source')}**  \n{source['title']}  \n{source['chapter']}  \n"
-                f"{tr('coach_pdf_pages')}: {source['pdf_pages']}"
-            )
-            st.caption(source["summary"])
+            lines = [source["title"], source.get("chapter"), f"{tr('coach_pdf_pages')}: {source['pdf_pages']}"]
+            st.markdown(f"**{tr('coach_source')}**  \n" + "  \n".join(line for line in lines if line))
+            if source.get("summary"):
+                st.caption(source["summary"])
+
+
+def _questions(end: Dict[str, Any], result: Dict[str, Any]) -> None:
+    """Follow-up questions about this end."""
+    model = model_coach()
+    if not model:
+        return
+    st.subheader(tr("ask_title"), anchor=False)
+    for item in end["questions"]:
+        st.markdown(f"**{tr('ask_you')}**")
+        st.text(item["question"])  # plain text: the archer's words are never rendered as markdown
+        st.markdown(item["answer"])
+        if item["note_ids"]:
+            st.caption(f"{tr('coach_pdf_pages')}: {pages(item['note_ids'])}")
+    with st.form("ask", clear_on_submit=True, border=False):
+        question = st.text_input(tr("ask_label"), max_chars=MAX_QUESTION, placeholder=tr("ask_example"))
+        sent = st.form_submit_button(tr("ask_send"), width="stretch")
+    if sent and question.strip():
+        with st.spinner(tr("ai_thinking")):
+            try:
+                if not _may_call_model():
+                    raise LLMError("visit limit reached")
+                answer = ask_coach(
+                    *model, result, settings(), self_report=_report(end), question=question,
+                    history=end["questions"],
+                )
+            except LLMError as exc:
+                logger.warning("Question not answered: %s", exc)
+                st.error(tr("ask_failed"))
+                return
+        end["questions"].append({"question": question.strip(), **answer})
+        st.rerun()
 
 
 def _review(end: Dict[str, Any]) -> None:
@@ -321,6 +432,7 @@ def _review(end: Dict[str, Any]) -> None:
     scorecard(scoring["labels"], len(scoring["labels"]), scoring["total"], scoring["avg"])
 
     if result["advice"]:
+        _consult_model(end, result)
         _advice(result)
     else:
         st.info(tr("few_hits"))
@@ -341,6 +453,8 @@ def _review(end: Dict[str, Any]) -> None:
             f"{tr('group_size')} {metrics['spread_cm']:.1f} cm  \n"
             f"{tr('group_offset')} {offset_text(offset['dx'] * face.cm_per_px, -offset['dy'] * face.cm_per_px)}"
         )
+    if result["advice"]:
+        _questions(end, result)
     st.button(tr("next_end"), type="primary", width="stretch", on_click=start_new_end)
     st.button(tr("edit_end"), width="stretch", on_click=_edit)
 

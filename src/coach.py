@@ -305,15 +305,79 @@ BOOK_CARDS: Dict[str, Dict[str, Any]] = {
         stage="rebuild→group practice",
         mental={"ja": "「点ではなく反復」", "en": "Repetition, not score.", "zh": "“先重复，不追分。”"},
     ),
+    "clearance_check": _card(
+        source_id="clearance_check",
+        chapter="better",
+        pages="313–317",
+        title={"ja": "弦が体に触れていないか確かめる", "en": "Check that the string clears the body", "zh": "检查弦有没有碰到身体"},
+        cue={"ja": "弓手をグリップに浅く置き、弓側の肩を低く保つ。", "en": "Set the hand shallow in the grip and keep the bow shoulder low.", "zh": "弓手浅放在握把里，弓侧肩膀放低。"},
+        pass_fail={"ja": "できた：アームガードの粉に跡がない。できていない：粉に弦の跡が付く。", "en": "Done: the powder on the bracer is untouched. Not done: the string leaves a mark.", "zh": "做到：护臂上的粉没有痕迹；没做到：粉上有弦擦过的印子。"},
+        fallback={"ja": "跡が付いたら下ろし、手をグリップに置き直す。", "en": "If there is a mark, reset the hand in the grip before the next shot.", "zh": "有印子就先重新放好弓手，再射下一箭。"},
+        why={"ja": "一本だけ離れる矢は、弦が時々腕や胸、袖に触れることでも起きます。", "en": "One stray arrow can also come from the string occasionally touching the arm, chest or sleeve.", "zh": "偶尔飞出去的一箭，也可能是弦有时碰到手臂、胸口或袖子。"},
+        summary={"ja": "弦が腕や胸に触れると矢の軌道が変わるため、本書は技術や調整より先に接触の確認を勧めています。", "en": "The book asks for clearance to be checked before more work on technique or tuning, because contact changes the arrow's path.", "zh": "弦碰到手臂或胸口会改变箭的轨迹，书中建议先排除碰触，再去改动作或调器材。"},
+        drill_name={"ja": "1エンド・粉で確認", "en": "One end with powder", "zh": "1组 · 擦粉检查"},
+        drill_how={"ja": "アームガードに粉を薄く付け、次のエンドの後に跡を見る。", "en": "Dust the bracer lightly with powder, shoot the next end, then look for marks.", "zh": "在护臂上薄薄擦一层粉，射完下一组看有没有印子。"},
+        duration_s=30,
+        stage="setup→release",
+        mental={"ja": "「浅く置く」", "en": "Hand shallow.", "zh": "“手放浅。”"},
+    ),
+    "wind_sway": _card(
+        source_id="wind_sway",
+        chapter="better",
+        pages="321–324",
+        title={"ja": "風に逆らわない", "en": "Move with the wind", "zh": "顺着风，不硬扛"},
+        cue={"ja": "風に揺られたら、力を抜いたまま戻ってくる。", "en": "When the wind moves you, sway and come back relaxed.", "zh": "被风推动时跟着晃，再放松地回来。"},
+        pass_fail={"ja": "できた：同じくらいの風の時に全部射てた。できていない：固まって耐えた、急いで射った。", "en": "Done: every arrow went in similar wind. Not done: you braced against it or rushed.", "zh": "做到：每箭都在差不多的风里射出；没做到：绷着硬撑，或赶着放箭。"},
+        fallback={"ja": "突風なら下ろし、次の落ち着いた時を待つ。", "en": "In a gust, let down and wait for the next calm spell.", "zh": "遇到阵风就放下，等下一个平稳的时机。"},
+        why={"ja": "風で広がるのは、矢が流されるより体が揺れる影響が大きいと本書は述べています。", "en": "The book puts most of the spread in wind down to the body moving, not the arrow drifting.", "zh": "书中认为，风里散布变大主要是身体在晃，而不是箭被吹偏。"},
+        summary={"ja": "似た風を選んで射ち、筋肉を固めずに揺れて戻る方法を勧めています。", "en": "The book advises choosing similar wind for each arrow, and swaying with relaxed muscles instead of fighting.", "zh": "书中建议挑相近的风射箭，肌肉放松地随风晃动再回正，不要对抗。"},
+        drill_name={"ja": "1分・風を読む", "en": "1 min · Read the wind", "zh": "1分钟 · 看风"},
+        drill_how={"ja": "旗や草を1分見て、いちばん多い風の強さを決め、その風の時だけ射つ。", "en": "Watch a flag or the grass for a minute, pick the most common strength, and shoot only in that.", "zh": "看旗子或草一分钟，找出最常见的风力，只在那种风里放箭。"},
+        duration_s=60,
+        stage="pre-shot→release",
+        mental={"ja": "「揺れて、戻る」", "en": "Sway, return.", "zh": "“晃过去，再回来。”"},
+    ),
+    "hip_tilt": _card(
+        source_id="hip_tilt",
+        chapter="better",
+        pages="318–320",
+        title={"ja": "高さは腰で変える", "en": "Change height from the hips", "zh": "用髋部改变高度"},
+        cue={"ja": "両腕と胴の角度を保ち、腰の傾きで的に合わせる。", "en": "Keep the angle of arms and torso, and tilt at the hips to the target.", "zh": "手臂和躯干的角度不变，用髋部倾斜对准靶。"},
+        pass_fail={"ja": "できた：引いた後に弓腕だけを上下させない。できていない：腕で高さを直す。", "en": "Done: the bow arm does not move on its own after the draw. Not done: the arm corrects the height.", "zh": "做到：拉开后弓臂不单独上下动；没做到：靠抬放手臂找高度。"},
+        fallback={"ja": "下ろし、水平に構えてから腰で傾け直す。", "en": "Let down, set up level, then tilt from the hips.", "zh": "放下，先水平举好，再从髋部倾斜。"},
+        why={"ja": "腕の角度が射ごとに変わると、使う筋肉と離れが変わり、縦に散りやすくなります。", "en": "If the arm angle varies between shots, different muscles take the load and the release changes, which spreads the group vertically.", "zh": "每箭手臂角度不同，受力的肌肉和撒放就会变，箭群容易上下散开。"},
+        summary={"ja": "本書は、距離や的の高さが変わっても腕と胴の関係を保ち、腰で角度を作るよう勧めています。", "en": "The book keeps arms and torso in the same relationship at every distance and makes the angle at the hips.", "zh": "书中强调不管距离和靶高怎么变，手臂与躯干的关系保持不变，角度由髋部来调。"},
+        drill_name={"ja": "40秒・腰だけで上下", "en": "40s · Tilt without arrows", "zh": "40秒 · 只动髋部"},
+        drill_how={"ja": "矢をつがえず軽く引き、腕の形を変えずに腰だけで少し上下へ傾けて戻す。5回。", "en": "Without an arrow, draw lightly and tilt a little up and down from the hips with the arms unchanged. Five times.", "zh": "不搭箭轻拉弓，手臂形状不变，只用髋部稍微上下倾斜再回来，做5次。"},
+        duration_s=40,
+        stage="setup→anchor",
+        mental={"ja": "「腰で合わせる」", "en": "From the hips.", "zh": "“髋部对准。”"},
+    ),
+    "foot_marks": _card(
+        source_id="foot_marks",
+        chapter="biomechanics",
+        pages="157–159",
+        title={"ja": "足の位置を毎回同じにする", "en": "Put the feet in the same place", "zh": "每次站在同一个位置"},
+        cue={"ja": "目印に足を合わせてから弓を上げる。", "en": "Match your feet to the marks before raising the bow.", "zh": "双脚对准标记，再举弓。"},
+        pass_fail={"ja": "できた：全射で足が目印から動かない。できていない：途中で踏み直した。", "en": "Done: the feet stay on the marks for the whole end. Not done: you shifted between shots.", "zh": "做到：整组双脚都没离开标记；没做到：中途挪了脚。"},
+        fallback={"ja": "足が動いたら下ろし、目印に戻す。", "en": "If a foot moves, let down and return to the marks.", "zh": "脚动了就放下，回到标记上。"},
+        why={"ja": "立つたびに足の向きが違うと、グループが左右へ動きます。", "en": "Feet that land differently each time move the group left or right.", "zh": "每次站的角度不同，箭群就会左右移动。"},
+        summary={"ja": "本書は、足の位置を目印で固定し、少し開くか閉じることで左右の位置を整える方法を示しています。", "en": "The book fixes the stance with markers and fine-tunes the group sideways by opening or closing the feet slightly.", "zh": "书中建议用标记固定站位，再通过稍微打开或收拢双脚来调整箭群的左右位置。"},
+        drill_name={"ja": "30秒・目を閉じて確認", "en": "30s · Eyes-closed check", "zh": "30秒 · 闭眼检查"},
+        drill_how={"ja": "目印に立ち、矢をつがえず狙いの形を作って目を閉じ、5秒後に開けて向きがずれたか見る。3回。", "en": "Stand on the marks, take the aiming position without an arrow, close your eyes for five seconds, then see whether you drifted. Three times.", "zh": "站在标记上，不搭箭摆出瞄准姿势，闭眼5秒再睁开，看方向有没有偏，做3次。"},
+        duration_s=30,
+        stage="stance",
+        mental={"ja": "「足から」", "en": "Feet first.", "zh": "“先看脚。”"},
+    ),
 }
 
 
 DIAGNOSIS_CANDIDATES = {
-    "single_outlier": ["feel_then_check", "finish_to_target", "focus_trigger"],
-    "horizontal": ["string_vertical", "bow_hand_relaxed", "release_from_back"],
-    "vertical": ["anchor_balance", "finish_to_target", "same_draw_path"],
+    "single_outlier": ["feel_then_check", "finish_to_target", "clearance_check", "focus_trigger"],
+    "horizontal": ["string_vertical", "bow_hand_relaxed", "release_from_back", "foot_marks"],
+    "vertical": ["anchor_balance", "finish_to_target", "same_draw_path", "hip_tilt"],
     "loose": ["big_things_first", "body_alignment", "scoreless_groups"],
-    "tight_offset": ["group_then_adjust", "feel_then_check", "focus_trigger"],
+    "tight_offset": ["group_then_adjust", "foot_marks", "feel_then_check", "focus_trigger"],
     "protect": ["feel_then_check", "quiet_mind", "focus_trigger", "finish_to_target"],
     "reference": ["anchor_balance", "same_draw_path", "bow_hand_relaxed", "body_alignment"],
 }
@@ -326,7 +390,7 @@ SELF_REPORT_CARD = {
     "aim_too_long": "quiet_mind",
     "bow_arm_dropped": "finish_to_target",
     "fatigue_or_pain": "scoreless_groups",
-    "wind_or_equipment": "diary_experiment",
+    "wind_or_equipment": "wind_sway",
 }
 
 
@@ -581,15 +645,15 @@ def _evidence(lang: str, diagnosis: Dict[str, Any]) -> str:
         wide = _text(lang, {"ja": "横", "en": "Left-right", "zh": "左右"} if key == "horizontal" else {"ja": "縦", "en": "Up-down", "zh": "上下"})
         narrow = _text(lang, {"ja": "縦", "en": "up-down", "zh": "上下"} if key == "horizontal" else {"ja": "横", "en": "left-right", "zh": "左右"})
         text = _text(lang, {
-            "ja": f"{wide}方向の散布は{narrow}方向の{ratio:.1f}倍です（{ends}エンド分）。",
-            "en": f"{wide} spread is {ratio:.1f}× the {narrow} spread across {ends} end(s).",
-            "zh": f"{wide}散布是{narrow}散布的 {ratio:.1f} 倍（合并 {ends} 组）。",
+            "ja": f"{wide}方向の散布は{narrow}方向の{ratio:.2f}倍です（{ends}エンド分）。",
+            "en": f"{wide} spread is {ratio:.2f}× the {narrow} spread across {ends} end(s).",
+            "zh": f"{wide}散布是{narrow}散布的 {ratio:.2f} 倍（合并 {ends} 组）。",
         })
         if chance:
             text += _text(lang, {
-                "ja": f"偶然だけなら通常{chance:.1f}倍までです。",
-                "en": f" Chance alone usually stays under {chance:.1f}×.",
-                "zh": f"纯属随机时一般不超过 {chance:.1f} 倍。",
+                "ja": f"偶然だけなら通常{chance:.2f}倍までです。",
+                "en": f" Chance alone usually stays under {chance:.2f}×.",
+                "zh": f"纯属随机时一般不超过 {chance:.2f} 倍。",
             })
         return text
     if key == "tight_offset":
@@ -811,13 +875,14 @@ def _keep_testing(diagnosis: Dict[str, Any], experiment: Dict[str, Any], self_re
     return experiment["verdict"] == "unclear" and experiment["ends"] < ENDS_PER_TEST
 
 
-def _pick_card(
+def _rank_cards(
     diagnosis: Dict[str, Any],
     profile: Dict[str, Any],
     log: List[Dict[str, Any]],
     experiment: Dict[str, Any],
     self_report: str,
-) -> str:
+) -> List[str]:
+    """Suitable cards, best first."""
     key = str(diagnosis["key"])
     bow = str(profile.get("bow", "recurve")).lower()
     candidates = list(DIAGNOSIS_CANDIDATES[key])
@@ -843,7 +908,7 @@ def _pick_card(
         if card_id in recent_sources and card_id != reported_card:
             score -= 8.0 - min(recent_sources.index(card_id), 3)
         scores[card_id] = max(scores.get(card_id, -999.0), score)
-    return max(scores, key=lambda card_id: (scores[card_id], -candidates.index(card_id)))
+    return sorted(scores, key=lambda card_id: (-scores[card_id], candidates.index(card_id)))
 
 
 def _localized_source(card: Dict[str, Any], lang: str) -> Dict[str, str]:
@@ -928,9 +993,11 @@ class CoachRAG:
         keep = _keep_testing(diagnosis, experiment, self_report)
         if keep and _suits_bow(experiment["cue"], str(profile.get("bow", "recurve")).lower()):
             card_id = experiment["cue"]
+            topics = [card_id]
         else:
             keep = False
-            card_id = _pick_card(diagnosis, profile, comparable_log, experiment, self_report)
+            topics = _rank_cards(diagnosis, profile, comparable_log, experiment, self_report)[:5]
+            card_id = topics[0]
 
         card = BOOK_CARDS[card_id]
         cue = _adapt_arrow_count(_text(lang, card["cue"]), lang, arrow_count)
@@ -954,6 +1021,8 @@ class CoachRAG:
             "mental_phrase": _text(lang, card["mental"]),
             "stage": card["stage"],
             "tag": card_id,
+            "topics": {item: _text(lang, BOOK_CARDS[item]["title"]) for item in topics},
+            "keep_testing": keep,
             "script": _script(lang, cue, pass_fail, fallback, drill_name),
             "diagnosis": {
                 "key": diagnosis["key"],
