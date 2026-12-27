@@ -145,7 +145,7 @@ def _right_language(text: str, lang: str) -> bool:
     return kana + han == 0
 
 
-RULES = """You are an archery coach writing to one archer between two ends.
+RULES = """You are an archery coach writing to one archer.
 Ground rules:
 - Base every technical statement on the NOTES. They summarise one book. If they do not cover something, say so.
 - FACTS come from measured arrow positions and careful statistics. Do not contradict them, do not add numbers, and
@@ -245,7 +245,7 @@ ARCHER
 TOPICS (choose the one that fits FACTS and ARCHER best)
 {options}
 
-Write the advice for the next end in {LANGUAGE_NAMES[lang]}. Make it specific to this end instead of generic.
+The archer is between two ends. Write the advice for the next end in {LANGUAGE_NAMES[lang]}. Make it specific to this end instead of generic.
 JSON keys:
 "topic": one key from TOPICS
 "note_ids": ids of the 1 to 3 NOTES you used
@@ -298,7 +298,64 @@ ARCHER
 {question.strip()[:MAX_QUESTION]}
 
 Answer the archer in {LANGUAGE_NAMES[lang]}, in at most four sentences. Start with the direct answer, then the
-reason. Use only the one or two NOTES that bear on the question, and do not talk about "the notes". If the question is not about archery, say
-that you can only help with archery.
+reason. Use only the one or two NOTES that bear on the question, and do not talk about "the notes".
+If the question is not about archery, say that you can only help with archery.
 JSON keys: "answer", and "note_ids": ids of the NOTES you used, or an empty list when the notes do not cover it."""
+    return _ask(config, budget, [{"role": "system", "content": RULES}, {"role": "user", "content": prompt}], check)
+
+
+def write_summary(
+    config: LLMConfig,
+    budget: DailyBudget,
+    *,
+    facts: Dict[str, Any],
+    topics: Dict[str, str],
+    notes: Sequence[Note],
+    lang: str,
+    archer_notes: Sequence[str] = (),
+) -> Dict[str, Any]:
+    """What the recent days show, and one thing to practise next."""
+    note_ids = {note.id for note in notes}
+    wide = 3 if lang == "en" else 1
+
+    def check(raw: Dict[str, Any]) -> Dict[str, Any]:
+        fields = {name: clean_text(raw.get(name), limit * wide)
+                  for name, limit in {"title": 60, "summary": 500, "cue": 160, "check": 300}.items()}
+        plan = [clean_text(step, 260 * wide) for step in raw.get("plan") or [] if isinstance(step, str)][:3]
+        if not all(fields.values()) or len(plan) < 2 or not all(plan):
+            raise LLMError("missing or overlong text")
+        if raw.get("topic") not in topics:
+            raise LLMError("topic not allowed")
+        used = [item for item in raw.get("note_ids") or [] if isinstance(item, str) and item in note_ids]
+        if not used:
+            raise LLMError("no book note cited")
+        if not all(_right_language(text, lang) for text in (fields["summary"], fields["cue"], " ".join(plan))):
+            raise LLMError("wrong language")
+        return {**fields, "plan": plan, "topic": raw["topic"], "note_ids": list(dict.fromkeys(used))[:4]}
+
+    written = "\n".join(f"- {text.strip()[:MAX_QUESTION]}" for text in archer_notes if text.strip())
+    options = "\n".join(f"- {key}: {label}" for key, label in topics.items())
+    prompt = f"""NOTES
+{as_prompt(notes)}
+
+FACTS
+{json.dumps(facts, ensure_ascii=False, indent=1)}
+
+ARCHER
+{written or "(wrote nothing)"}
+
+TOPICS (choose the one that fits FACTS and ARCHER best)
+{options}
+
+This covers several ends, not one. Write a summary of the recent tendency for the archer in {LANGUAGE_NAMES[lang]}.
+"not_seen" lists what was tested and not found: do not suggest that it is there. "too_little_data" lists what cannot be
+judged yet. What the archer wrote may explain a tendency; if it does, say how. Do not mention FACTS, NOTES or TOPICS.
+JSON keys:
+"topic": one key from TOPICS
+"note_ids": ids of the 1 to 4 NOTES you used
+"title": the main tendency in a few words
+"summary": two to four sentences on what the recent days show, with honest uncertainty
+"cue": the one thing to think of while shooting in the coming days, one short sentence
+"plan": a list of 2 or 3 steps for the next practice days, each one or two sentences
+"check": how the archer can tell from the next saved ends whether it helps"""
     return _ask(config, budget, [{"role": "system", "content": RULES}, {"role": "user", "content": prompt}], check)

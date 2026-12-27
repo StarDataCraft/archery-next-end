@@ -6,6 +6,14 @@ const HOME = [25, 25, 850];
 const COLORS = { 1: "#FFFFFF", 2: "#FFFFFF", 3: "#23282B", 4: "#23282B", 5: "#2C9BD6", 6: "#2C9BD6", 7: "#E5352D", 8: "#E5352D", 9: "#FFD520", 10: "#FFD520" };
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
+// A small copy for the history. It is removed again if the end is not saved.
+async function keepPhoto(id, url) {
+  try {
+    const bytes = await shrink(url, 720, 0.78);
+    await withDb(["photos"], "readwrite", (s) => { s.photos.put(bytes, id); });
+  } catch { /* the end itself is saved without its photo */ }
+}
+
 function createEditor(root) {
   const $ = (s) => root.querySelector(s);
   const stage = $(".stage"), marks = $(".marks"), loupe = $(".loupe"), hair = $(".hair");
@@ -241,6 +249,7 @@ function createEditor(root) {
       Object.assign(ed, { rev: data.rev, pts: data.points.map((p) => [...p]), tf: [...data.tf], sel: -1, view: HOME, photoOn: true, align: false, undo: [], drag: null });
       clearTimeout(noteTimer); noteTimer = 0; note.textContent = "";
       if (data.photo) photo.setAttribute("href", data.photo); else photo.removeAttribute("href");
+      if (data.photo && data.save_as) keepPhoto(data.save_as, data.photo);
     }
     drawFace();
     draw();

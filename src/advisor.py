@@ -6,8 +6,17 @@ from typing import Any, Dict, List, Optional, Sequence
 from .analysis import sight_correction
 from .book import BOOK_TITLE, NOTES_BY_ID, Note, find_notes
 from .coach import BOOK_CARDS, SELF_REPORT_LABELS
-from .llm import DailyBudget, LLMConfig, answer_question, write_advice
+from .insights import describe
+from .llm import DailyBudget, LLMConfig, answer_question, write_advice, write_summary
 from .target_face import get_face
+
+TESTS = {
+    "progress": "getting better or worse than before",
+    "bias": "groups landing on the same side",
+    "shape": "wider in one direction",
+    "fliers": "repeated single stray arrows",
+    "within_day": "change between the first and second half of a day",
+}
 
 
 def _facts(result: Dict[str, Any], settings: Dict[str, Any], self_report: str) -> Dict[str, Any]:
@@ -41,11 +50,23 @@ def _facts(result: Dict[str, Any], settings: Dict[str, Any], self_report: str) -
         facts["last_cue"] = {"title": tested["title"], "result": tested["detail"]}
     if advice.get("keep_testing"):
         facts["keep_same_cue"] = "The current cue has not been tested for long enough. Stay with it."
+    if result.get("history"):
+        facts["over_recent_days"] = _tendencies(result["history"])
     if result.get("sight"):
         facts["sight_pin_move_mm"] = {
             "right": round(result["sight"]["pin_x_mm"], 1), "up": round(result["sight"]["pin_y_mm"], 1)
         }
     return facts
+
+
+def _tendencies(history: Dict[str, Any]) -> Dict[str, Any]:
+    """The findings in English, with what was looked for but not found."""
+    findings = history["findings"].values()
+    return {
+        "found": [" ".join(describe(finding, "en")) for finding in findings if finding.found],
+        "not_seen": [TESTS[finding.key] for finding in findings if finding.state == "unclear"],
+        "too_little_data": [TESTS[finding.key] for finding in findings if finding.state == "too_few"],
+    }
 
 
 def _notes(
@@ -133,3 +154,45 @@ def ask_coach(
         history=history,
         lang=settings["language"],
     )
+
+
+def summarize_history(
+    config: LLMConfig, budget: DailyBudget, history: Dict[str, Any], settings: Dict[str, Any]
+) -> Dict[str, Any]:
+    """A written summary of the recent days. Raises ``LLMError`` when there is none."""
+    entries = history["entries"]
+    last = entries[-1]
+    distance, face, bow = last["distance_m"], get_face(last["target_face"]), last.get("bow") or "recurve"
+    by_day: Dict[str, List[float]] = {}
+    for entry in entries:
+        by_day.setdefault(entry["ts"][:10], []).append(entry["scoring"]["avg"])
+    facts = {
+        "bow": bow,
+        "distance_m": distance,
+        "face_diameter_cm": face.diameter_cm,
+        "days": history["days"],
+        "ends": history["ends"],
+        "average_per_arrow_by_day": [round(sum(values) / len(values), 2) for values in by_day.values()],
+        **_tendencies(history),
+        "cues_tried": [
+            {"cue": BOOK_CARDS[row["cue"]]["title"]["en"], "ends": row["ends"], "result": row["verdict"]}
+            for row in history["cues"]
+        ],
+        "archer_felt": {SELF_REPORT_LABELS[key]["en"]: count for key, count in history["feelings"] if key in SELF_REPORT_LABELS},
+    }
+    written = [entry["note"] for entry in entries if entry.get("note")][-8:]
+    lang = settings["language"]
+    topics = {card: BOOK_CARDS[card]["title"].get(lang) or BOOK_CARDS[card]["title"]["en"] for card in history["topics"]}
+    notes = find_notes(
+        diagnosis=history["pattern"],
+        self_report=history["feelings"][0][0] if history["feelings"] else "none",
+        focus=settings["focus"],
+        bow=bow,
+        question=" ".join(written),
+        card_id=history["topics"][0],
+        limit=11,
+    )
+    answer = write_summary(
+        config, budget, facts=facts, topics=topics, notes=notes, lang=lang, archer_notes=written
+    )
+    return {**answer, "pages": pages(answer["note_ids"])}

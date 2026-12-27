@@ -1,5 +1,5 @@
 # src/state.py
-"""Session state. ``settings`` and ``log`` are mirrored to the browser."""
+"""Session state. The browser keeps the settings, history and unfinished end."""
 from __future__ import annotations
 
 import json
@@ -12,11 +12,13 @@ import streamlit as st
 
 from .analysis import DEFAULT_SIGHT_CM
 from .coach import FOCUS_CARDS
+from .photo import clean_points
 from .scoring import DEFAULT_SHAFT_MM
-from .storage import clean_log, merge_logs, new_id
+from .storage import clean_log, clean_reviews, merge_logs, new_id
 from .target_face import DEFAULT_FACE, TARGET_FACES
 
 STORE_KEY = "archery-next-end"
+DRAFT_FIELDS = ("id", "source", "ts", "points", "transform", "rest_missed", "self_report", "archer_note")
 LANGUAGES = {"ja": "日本語", "en": "English", "zh": "中文"}
 BOWS = ("recurve", "compound", "barebow")
 SELF_REPORTS = (
@@ -50,8 +52,13 @@ def blank_end() -> Dict[str, Any]:
     return {
         "id": new_id(),
         "rev": new_id(),  # changes whenever the editor must reload its points
-        "source": "upload",
-        "photo_key": None,
+        "source": "photo",
+        "ts": None,  # when it was shot: from the photo, or the moment of saving
+        "token": None,  # the photo's place in the browser's queue
+        "saved": None,  # when it was saved first
+        "notice": "",
+        "left": 0,  # photos waiting after this one
+        "left_tokens": [],
         "photo": None,
         "error": None,
         "face_found": False,
@@ -100,12 +107,16 @@ def init_state() -> None:
             **deepcopy(DEFAULT_SETTINGS),
             "language": guess_language(getattr(st.context, "locale", None)),
         }
-    if "log" not in state:
-        state["log"] = []
+    # ``stored_*`` is what the browser had when it was read; the difference to
+    # the current lists is what it still has to write.
+    for name, value in {
+        "log": [], "reviews": [], "stored_log": {}, "stored_reviews": {}, "skipped": [], "draft": None,
+        "last_backup": None, "hydrated": False, "ask_token": new_id(),
+    }.items():
+        if name not in state:
+            state[name] = value
     if "end" not in state:
         state["end"] = blank_end()
-    if "hydrated" not in state:
-        state["hydrated"] = False
 
 
 def start_new_end() -> None:
@@ -113,31 +124,96 @@ def start_new_end() -> None:
     st.session_state["end"] = {**blank_end(), "source": source}
 
 
-def store_text() -> Optional[str]:
-    """What to write to the browser; nothing until its old data was read."""
-    if not st.session_state["hydrated"]:
+def _changes(kind: str) -> tuple[list[Dict[str, Any]], list[str]]:
+    current, stored = st.session_state[kind], st.session_state[f"stored_{kind}"]
+    ids = {item["id"] for item in current}
+    gone = st.session_state.setdefault(f"seen_{kind}", set())
+    gone |= set(stored) | ids
+    return [item for item in current if stored.get(item["id"]) != item], sorted(gone - ids)
+
+
+def _draft() -> Optional[Dict[str, Any]]:
+    """The part of an unfinished end that a refresh would lose."""
+    end = st.session_state["end"]
+    if end["confirmed"] or not (end["photo"] or end["points"]):
         return None
-    return json.dumps(
-        {"settings": st.session_state["settings"], "log": st.session_state["log"]},
-        ensure_ascii=False,
-        separators=(",", ":"),
+    return {name: end[name] for name in DRAFT_FIELDS}
+
+
+def store_data() -> Dict[str, Any]:
+    """What the browser has to keep. It is asked for its old data first."""
+    state = st.session_state
+    if not state["hydrated"]:
+        return {"key": STORE_KEY, "ask": state["ask_token"]}
+    log, deleted = _changes("log")
+    reviews, deleted_reviews = _changes("reviews")
+    return {
+        "key": STORE_KEY,
+        "ask": None,
+        "settings": json.dumps({"settings": state["settings"]}, ensure_ascii=False, separators=(",", ":")),
+        "log": log,
+        "deleted": deleted,
+        "reviews": reviews,
+        "deleted_reviews": deleted_reviews,
+        "skipped": state["skipped"],
+        "draft": _draft(),
+    }
+
+
+def hydrate(found: Dict[str, Any]) -> None:
+    """Load what this browser saved earlier, keeping ends added meanwhile."""
+    state = st.session_state
+    state["hydrated"] = True
+    try:
+        old = json.loads(found.get("text") or "{}")
+    except (TypeError, json.JSONDecodeError):
+        old = {}
+    old = old if isinstance(old, dict) else {}
+    if isinstance(old.get("settings"), dict):
+        state["settings"] = clean_settings(old["settings"])
+    stored = found.get("log") if isinstance(found.get("log"), list) else []
+    state["stored_log"] = {item["id"]: item for item in stored if isinstance(item, dict) and item.get("id")}
+    log = clean_log(stored)
+    if not found.get("migrated"):
+        # Earlier versions kept the whole history next to the settings.
+        log, _ = merge_logs(log, clean_log(old.get("log")))
+    state["log"], _ = merge_logs(log, state["log"])
+    kept = found.get("reviews") if isinstance(found.get("reviews"), list) else []
+    state["stored_reviews"] = {item["id"]: item for item in kept if isinstance(item, dict) and item.get("id")}
+    state["reviews"] = clean_reviews(kept)
+    state["last_backup"] = found.get("backup") if isinstance(found.get("backup"), dict) else None
+    draft = found.get("draft") if isinstance(found.get("draft"), dict) else None
+    if draft and draft.get("source") == "manual" and not state["end"]["points"]:
+        state["end"].update(source="manual")
+        resume(state["end"], draft)
+    else:
+        state["draft"] = draft
+
+
+def resume(end: Dict[str, Any], draft: Dict[str, Any]) -> None:
+    """Put back what was already entered for this end."""
+    points = clean_points(draft.get("points"))
+    moved = draft.get("transform")
+    if isinstance(moved, list) and len(moved) == 3 and all(isinstance(value, (int, float)) for value in moved):
+        end["transform"] = [float(value) for value in moved]
+    if isinstance(draft.get("ts"), str) and parse_time(draft["ts"]):
+        end["ts"] = draft["ts"]
+    end.update(
+        id=str(draft.get("id") or end["id"])[:40],
+        points=points,
+        rest_missed=draft.get("rest_missed") is True,
+        self_report=draft["self_report"] if draft.get("self_report") in SELF_REPORTS else "none",
+        archer_note=str(draft.get("archer_note") or "")[:300],
     )
 
 
-def hydrate(text: Optional[str]) -> None:
-    """Load what this browser saved earlier, keeping ends added meanwhile."""
-    st.session_state["hydrated"] = True
-    if not text:
-        return
+def parse_time(text: Any) -> Optional[datetime]:
+    """A stored time with the archer's time zone, or ``None``."""
     try:
-        raw = json.loads(text)
-    except (TypeError, json.JSONDecodeError):
-        return
-    if not isinstance(raw, dict):
-        return
-    if isinstance(raw.get("settings"), dict):
-        st.session_state["settings"] = clean_settings(raw["settings"])
-    st.session_state["log"], _ = merge_logs(clean_log(raw.get("log")), st.session_state["log"])
+        stamp = datetime.fromisoformat(str(text))
+    except ValueError:
+        return None
+    return stamp if stamp.tzinfo else stamp.replace(tzinfo=local_now().tzinfo)
 
 
 def local_now() -> datetime:

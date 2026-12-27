@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import csv
 import io
-import json
 import math
 import uuid
 from datetime import datetime
@@ -12,9 +11,10 @@ from typing import Any, Dict, Iterable, List, Optional, Tuple
 from .evidence import entry_points
 from .target_face import CANON_SIZE, DEFAULT_FACE, get_face
 
-SCHEMA = 2
-MAX_IMPORT_BYTES = 10 * 1024 * 1024
+SCHEMA = 3
 MAX_ARROWS = 12
+MAX_QUESTIONS = 8  # kept per end
+MAX_REVIEWS = 40
 
 
 def new_id() -> str:
@@ -32,8 +32,12 @@ def make_log_entry(
     points: List[Dict[str, float]],
     result: Dict[str, Any],
     self_report: str = "none",
+    note: str = "",
+    questions: Iterable[Dict[str, Any]] = (),
+    view: Iterable[float] = (0.0, 0.0, 1.0),
+    saved: Optional[datetime] = None,
 ) -> Dict[str, Any]:
-    """Keep what later ends need; everything else can be recomputed."""
+    """Everything the archer may want to read again; the photo stays in the browser."""
     scoring, metrics = result["scoring"], result["metrics"]
     advice = result.get("advice") or {}
     diagnosis = advice.get("diagnosis") or {}
@@ -41,6 +45,7 @@ def make_log_entry(
         "v": SCHEMA,
         "id": entry_id,
         "ts": now.isoformat(timespec="seconds"),
+        "saved": (saved or now).isoformat(timespec="seconds"),
         "distance_m": int(distance_m),
         "target_face": target_face,
         "bow": bow,
@@ -54,12 +59,32 @@ def make_log_entry(
             "offset_y_cm": round(-metrics["offset"]["dy"] * get_face(target_face).cm_per_px, 2),
         },
         "self_report": self_report,
+        "note": note,
+        "questions": [_question(item) for item in list(questions)[-MAX_QUESTIONS:]],
+        "view": [round(float(value), 4) for value in view],
         "advice": {
             "title": advice.get("title", ""),
             "single_cue": advice.get("single_cue", ""),
+            "pass_fail": advice.get("pass_fail", ""),
+            "why": advice.get("why", ""),
+            "drill": {name: (advice.get("drill") or {}).get(name, "") for name in ("name", "how")},
+            "pages": (advice.get("book_source") or {}).get("pdf_pages", ""),
             "diagnosis": {"key": diagnosis.get("key")},
             "book_source": {"id": (advice.get("book_source") or {}).get("id")},
         },
+    }
+
+
+def _words(value: Any, limit: int = 300) -> str:
+    return value[:limit] if isinstance(value, str) else ""
+
+
+def _question(raw: Dict[str, Any]) -> Dict[str, Any]:
+    notes = raw.get("note_ids")
+    return {
+        "question": _words(raw.get("question")),
+        "answer": _words(raw.get("answer"), 2400),
+        "note_ids": [_words(item, 40) for item in notes[:3]] if isinstance(notes, list) else [],
     }
 
 
@@ -94,6 +119,10 @@ def _clean_entry(raw: Any) -> Optional[Dict[str, Any]]:
         return None
     if distance is None:
         return None
+    try:
+        saved = datetime.fromisoformat(str(raw.get("saved"))).isoformat(timespec="seconds")
+    except ValueError:
+        saved = stamp.isoformat(timespec="seconds")
 
     face_key = raw.get("target_face")
     face = get_face(face_key if isinstance(face_key, str) else DEFAULT_FACE)
@@ -123,19 +152,22 @@ def _clean_entry(raw: Any) -> Optional[Dict[str, Any]]:
     advice = raw.get("advice") if isinstance(raw.get("advice"), dict) else {}
     diagnosis = advice.get("diagnosis") if isinstance(advice.get("diagnosis"), dict) else {}
     source = advice.get("book_source") if isinstance(advice.get("book_source"), dict) else {}
-
-    def text(value: Any, limit: int = 300) -> str:
-        return value[:limit] if isinstance(value, str) else ""
+    drill = advice.get("drill") if isinstance(advice.get("drill"), dict) else {}
+    questions = raw.get("questions") if isinstance(raw.get("questions"), list) else []
+    view = [_number(value, -5000, 5000) for value in raw["view"]] if isinstance(raw.get("view"), list) else []
+    if len(view) != 3 or None in view or view[2] <= 0:
+        view = [0.0, 0.0, 1.0]
 
     # Version 1 entries have no id; derive a stable one so that importing the
     # same file twice does not duplicate the history.
-    entry_id = text(raw.get("id"), 40) or uuid.uuid5(
+    entry_id = _words(raw.get("id"), 40) or uuid.uuid5(
         uuid.NAMESPACE_OID, f"{raw.get('ts')}|{distance}|{scores}|{points}"
     ).hex[:12]
     return {
         "v": SCHEMA,
         "id": entry_id,
         "ts": stamp.isoformat(timespec="seconds"),
+        "saved": saved,
         "distance_m": int(distance),
         "target_face": face.key,
         **({"bow": raw["bow"]} if raw.get("bow") in ("recurve", "compound", "barebow") else {}),
@@ -155,12 +187,19 @@ def _clean_entry(raw: Any) -> Optional[Dict[str, Any]]:
             "offset_x_cm": _number(old.get("offset_x_cm"), -200, 200),
             "offset_y_cm": _number(old.get("offset_y_cm"), -200, 200),
         },
-        "self_report": text(raw.get("self_report"), 40) or "none",
+        "self_report": _words(raw.get("self_report"), 40) or "none",
+        "note": _words(raw.get("note")),
+        "questions": [_question(item) for item in questions[-MAX_QUESTIONS:] if isinstance(item, dict)],
+        "view": view,
         "advice": {
-            "title": text(advice.get("title")),
-            "single_cue": text(advice.get("single_cue")),
-            "diagnosis": {"key": text(diagnosis.get("key"), 40) or None},
-            "book_source": {"id": text(source.get("id"), 40) or None},
+            "title": _words(advice.get("title")),
+            "single_cue": _words(advice.get("single_cue"), 600),
+            "pass_fail": _words(advice.get("pass_fail"), 900),
+            "why": _words(advice.get("why"), 1500),
+            "drill": {name: _words(drill.get(name), 1500) for name in ("name", "how")},
+            "pages": _words(advice.get("pages"), 80),
+            "diagnosis": {"key": _words(diagnosis.get("key"), 40) or None},
+            "book_source": {"id": _words(source.get("id"), 40) or None},
         },
     }
 
@@ -172,23 +211,29 @@ def clean_log(raw: Any) -> List[Dict[str, Any]]:
     return [entry for entry in map(_clean_entry, entries) if entry]
 
 
-def parse_log(data: bytes | str) -> List[Dict[str, Any]]:
-    """Read an exported file. Raises ``ValueError`` when nothing is usable."""
-    if len(data) > MAX_IMPORT_BYTES:
-        raise ValueError("file too large")
-    try:
-        raw = json.loads(data)
-    except (json.JSONDecodeError, UnicodeDecodeError, RecursionError) as exc:
-        raise ValueError("not JSON") from exc
-    entries = clean_log(raw)
-    if not entries:
-        raise ValueError("no ends in file")
-    return entries
-
-
 def _sort_key(entry: Dict[str, Any]) -> float:
     # Version 1 wrote naive server time; read it as local time.
-    return datetime.fromisoformat(entry["ts"]).timestamp()
+    return _moment(entry["ts"])
+
+
+def _moment(text: str) -> float:
+    return datetime.fromisoformat(text).timestamp()
+
+
+def seen_cues(log: List[Dict[str, Any]], until: Optional[str] = None) -> List[Dict[str, Any]]:
+    """The log without cues the archer had not read before the next end.
+
+    Photos are often recorded in one go at home. The advice saved with such an
+    end cannot have changed the end after it, so it must not be judged by it.
+    ``until`` is the time of the end that follows the log.
+    """
+    result = []
+    for index, entry in enumerate(log):
+        following = log[index + 1]["ts"] if index + 1 < len(log) else until
+        if following and entry.get("saved") and _moment(entry["saved"]) > _moment(following):
+            entry = {**entry, "advice": {**entry["advice"], "book_source": {"id": None}}}
+        result.append(entry)
+    return result
 
 
 def merge_logs(current: Iterable[Dict[str, Any]], added: Iterable[Dict[str, Any]]) -> Tuple[List[Dict[str, Any]], int]:
@@ -201,15 +246,37 @@ def merge_logs(current: Iterable[Dict[str, Any]], added: Iterable[Dict[str, Any]
 
 
 def upsert(log: List[Dict[str, Any]], entry: Dict[str, Any]) -> List[Dict[str, Any]]:
-    """Save an end, replacing the earlier version when it was edited."""
-    for index, existing in enumerate(log):
-        if existing["id"] == entry["id"]:
-            return [*log[:index], {**entry, "ts": existing["ts"]}, *log[index + 1:]]
-    return [*log, entry]
+    """Save an end in time order, replacing the earlier version when it was edited."""
+    return sorted([*(item for item in log if item["id"] != entry["id"]), entry], key=_sort_key)
 
 
-def export_log_json(log: List[Dict[str, Any]]) -> str:
-    return json.dumps(log, ensure_ascii=False, indent=2)
+def clean_reviews(raw: Any) -> List[Dict[str, Any]]:
+    """Summaries of several ends, rebuilt from browser storage or a backup."""
+    reviews = []
+    for item in raw if isinstance(raw, list) else []:
+        if not isinstance(item, dict) or not _words(item.get("id"), 40) or not _words(item.get("summary")):
+            continue
+        try:
+            stamp = datetime.fromisoformat(str(item.get("ts")))
+        except ValueError:
+            continue
+        plan = item.get("plan") if isinstance(item.get("plan"), list) else []
+        reviews.append({
+            "id": _words(item["id"], 40),
+            "ts": stamp.isoformat(timespec="seconds"),
+            "about": _words(item.get("about")),
+            "topic": _words(item.get("topic"), 40),
+            **{name: _words(item.get(name), 2400) for name in ("title", "summary", "cue", "check")},
+            "plan": [_words(step, 900) for step in plan[:4] if _words(step)],
+            "pages": _words(item.get("pages"), 80),
+        })
+    return sorted(reviews, key=_sort_key)[-MAX_REVIEWS:]
+
+
+def _plain(text: Any) -> str:
+    """Spreadsheets run cells that start like a formula."""
+    value = _words(text, 600)
+    return f"'{value}" if value[:1] in {"=", "+", "-", "@"} else value
 
 
 def export_log_csv(log: List[Dict[str, Any]]) -> str:
@@ -217,7 +284,7 @@ def export_log_csv(log: List[Dict[str, Any]]) -> str:
     writer = csv.writer(buffer)
     writer.writerow(
         ["time", "distance_m", "target_face", "bow", "arrows", "scores", "total", "average", "x_count",
-         "spread_cm", "offset_x_cm", "offset_y_cm", "diagnosis"]
+         "spread_cm", "offset_x_cm", "offset_y_cm", "diagnosis", "feeling", "note", "advice"]
     )
     for entry in log:
         scoring, metrics = entry["scoring"], entry["metrics"]
@@ -225,6 +292,7 @@ def export_log_csv(log: List[Dict[str, Any]]) -> str:
             [entry["ts"], entry["distance_m"], entry["target_face"], entry.get("bow", ""), entry["arrows_per_end"],
              " ".join(scoring["labels"]), scoring["total"], round(scoring["avg"], 2), scoring["x_count"],
              metrics.get("spread_cm"), metrics.get("offset_x_cm"), metrics.get("offset_y_cm"),
-             entry["advice"]["diagnosis"]["key"] or ""]
+             entry["advice"]["diagnosis"]["key"] or "", entry["self_report"], _plain(entry.get("note")),
+             _plain(entry["advice"]["single_cue"])]
         )
     return buffer.getvalue()

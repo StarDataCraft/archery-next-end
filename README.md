@@ -1,8 +1,8 @@
 # 下一组 · Next End · 次のエンド
 
-拍一张靶面照片，得到这一组的得分、箭群分析，以及下一组只练一件事的建议。界面支持中文、英文和日文，按手机使用设计。
+拍一张靶面照片，得到这一组的得分、箭群分析，以及下一组只练一件事的建议。每组连照片一起存进历史，再从历史看出最近的倾向。界面支持中文、英文和日文，按手机使用设计。
 
-A phone-first archery coach. Photograph the target, confirm the arrows, and get the score, what the group shows, and one thing to work on next. Chinese, English and Japanese.
+A phone-first archery coach. Photograph the target, confirm the arrows, and get the score, what the group shows, and one thing to work on next. Every end is kept with its photo, and the history shows your recent tendencies. Chinese, English and Japanese.
 
 ![记录、建议、历史](docs/screenshots.jpg)
 
@@ -11,11 +11,17 @@ A phone-first archery coach. Photograph the target, confirm the arrows, and get 
 ## 怎么用
 
 1. 设好距离、靶纸和箭数。
-2. 上传照片（箭不用拔），或选“不用照片”直接在靶图上点。
+2. 选照片（箭不用拔，可以一次选多张，逐张核对），直接拍照，或选“不用照片”在靶图上点。
 3. 核对编号是否落在箭入靶的位置。点一下添加，拖动调整，按住时有放大镜。白线和印刷环线对不上时，用“对齐”。
-4. 保存，看建议。历史和设置自动存在这台设备的浏览器里，请不时在“历史”里下载备份。
+4. 保存，看建议；批量补录时用“保存，核对下一张”。中途刷新或关掉页面，回来会从没核对完的那张继续。
+5. 在“历史”里看最近的倾向、每一组的照片和当时的感受，也可以让 AI 教练写阶段小结。
 
-旧版导出的 `log.json` 可以直接导入。
+## 储存
+
+- 照片（约 720 px 的摆正小图）、落点、感受、建议、问答和小结都存在这台设备的浏览器数据库里（IndexedDB，`src/components/db.js`），服务器不保存。
+- 每组按照片的拍摄时间排序，可以修改。同一张照片不会重复记录。
+- “备份全部（含照片）”生成一个文件，在另一台设备上“从备份恢复”。旧版的 `log.json` 也能恢复。有 20 组以上没备份时会提醒。
+- iPhone 的 Safari 会清掉约 7 天没打开的网站数据。添加到主屏幕、从图标打开就不受限制。图标和 Safari 的储存是分开的，已有记录要先备份再恢复过去。
 
 ## 计分和判断的依据
 
@@ -23,6 +29,7 @@ A phone-first archery coach. Photograph the target, confirm the arrows, and get 
 - **找箭**：一个约 8 MB 的小神经网络在摆正的靶面上标出箭入靶的位置（`src/arrows.py`）。训练数据和实测结果见 [docs/detector.md](docs/detector.md)。
 - **计分**：箭杆碰到环线按高环计。箭杆外径和靶纸实际尺寸都参与计算（`src/scoring.py`）。
 - **散布方向、单箭异常、进步或退步**：只有超出随机波动时才会报告（`src/evidence.py`）。6 支箭很少，单独一组常常看不出结论，所以会合并最近同条件的几组。
+- **最近的倾向**：把同条件的组按练习日合并，检查五件事：是否进步、是否总偏一侧、是否某个方向更散、是否常有一支跑掉、当天后半程是否变差（`src/insights.py`）。同一天的几组很相似，所以比较以天为单位，进步与否要前后各满 3 天才下结论。用模拟的射手检验过：有 3 天以上记录时，其实没有变化却被报出来的机会，每一项约 1%–8%，“是否进步”最高。
 - **口令**：同一个口令先用满 3 组再判断有没有效果（`src/coach.py`）。
 - **建议**：主题由统计结果和书中内容决定，见下面的“AI 教练”。
 - **瞄具调整**：按相似三角形估算，偏移量 ×（眼睛到准星 ÷ 射距）。
@@ -31,7 +38,7 @@ A phone-first archery coach. Photograph the target, confirm the arrows, and get 
 
 建议以 Simon Needham 的《Archery: The Art of Repetition》为依据。`src/book.py` 是逐章读后用自己的话写的要点，每条标有 PDF 页码。
 
-没有配置模型时，直接显示整理好的中、英、日三语卡片。配置后，模型根据这一组的数据和你写的感受，从允许的主题里选一个，只依据这些要点写建议，也可以追问。模型不能改动得分、诊断和目标；答案缺出处、跑题或语言不对时，会自动退回卡片。
+没有配置模型时，直接显示整理好的中、英、日三语卡片。配置后，模型根据这一组的数据和你写的感受，从允许的主题里选一个，只依据这些要点写建议，也可以追问。在“历史”里还能让它根据最近几天的统计和你写的感受写一份阶段小结。模型不能改动得分、诊断和目标；答案缺出处、跑题或语言不对时，会自动退回卡片。
 
 开启方法：
 
@@ -49,7 +56,7 @@ A phone-first archery coach. Photograph the target, confirm the arrows, and get 
 - 照片里有几张靶时，只处理最大、最居中的一张。
 - 靶纸卷曲严重时，外环附近的对齐仍会有偏差。
 - 不支持三联靶。
-- 记录只在当前浏览器里，不会跨设备同步。
+- 记录只在当前浏览器里，不会自动跨设备同步，要靠备份文件搬过去。
 
 ## 开发
 
@@ -66,9 +73,10 @@ ruff check .
 | --- | --- |
 | `app.py` | 入口 |
 | `src/ui/` | 三个页面 |
-| `src/components/` | 标点编辑器和浏览器存储（原生 JS，无需构建） |
+| `src/components/` | 标点编辑器、批量选图、照片历史、备份和浏览器存储（原生 JS，无需构建） |
 | `src/photo.py`、`src/locate.py`、`src/alignment.py`、`src/arrows.py` | 照片到点位 |
 | `src/book.py`、`src/coach.py` | 书中要点、建议卡片和选题逻辑 |
 | `src/llm.py`、`src/advisor.py` | 可选的 AI 教练 |
+| `src/insights.py` | 多组记录里的倾向 |
 | `src/analysis.py` | 点位到得分、指标和建议，不依赖界面 |
-| `src/storage.py` | 记录格式、导入校验、导出 |
+| `src/storage.py`、`src/state.py` | 记录格式、导入校验、草稿和要写回浏览器的改动 |
