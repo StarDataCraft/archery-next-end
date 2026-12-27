@@ -1,7 +1,8 @@
 import json
 import threading
+import time
 import unittest
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest.mock import patch
 
 from src import llm
@@ -32,6 +33,8 @@ class FakeModel:
                 body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
                 outer.requests.append((self.path, dict(self.headers), body))
                 reply = outer.replies.pop(0)
+                if callable(reply):
+                    reply = reply()
                 status, text = reply if isinstance(reply, tuple) else (200, reply)
                 data = json.dumps({"choices": [{"message": {"content": text}}]}).encode()
                 self.send_response(status)
@@ -42,7 +45,7 @@ class FakeModel:
             def log_message(self, *args):
                 pass
 
-        self.server = HTTPServer(("127.0.0.1", 0), Handler)
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.config = llm.LLMConfig("secret-key", f"http://127.0.0.1:{self.server.server_port}/v1", ("big", "small"))
 
@@ -100,6 +103,35 @@ class ModelTests(unittest.TestCase):
         model = self.serve((429, ""), json.dumps(GOOD))
         self.assertEqual(self.ask(model)["model"], "small")
         self.assertEqual([body["model"] for _, _, body in model.requests], ["big", "small"])
+
+    def test_slow_model_does_not_hold_up_the_answer(self):
+        def slow():
+            time.sleep(2)
+            return json.dumps(GOOD)
+
+        model = self.serve(slow, json.dumps(GOOD))
+        started = time.monotonic()
+        with patch.object(llm, "SLOW_S", 0.2):
+            self.assertEqual(self.ask(model)["model"], "small")
+        self.assertLess(time.monotonic() - started, 1.5)
+
+    def test_slow_model_still_counts_when_the_other_fails(self):
+        def slow():
+            time.sleep(0.6)
+            return json.dumps(GOOD)
+
+        with patch.object(llm, "SLOW_S", 0.2):
+            self.assertEqual(self.ask(self.serve(slow, (503, "")))["model"], "big")
+
+    def test_no_answer_in_time_is_a_failure(self):
+        def slow():
+            time.sleep(1.5)
+            return json.dumps(GOOD)
+
+        model = self.serve(slow, slow)
+        with patch.object(llm, "SLOW_S", 0.1), patch.object(llm, "TIMEOUT_S", 0.5):
+            with self.assertRaisesRegex(llm.LLMError, "in time"):
+                self.ask(model)
 
     def test_wrong_key_is_not_retried(self):
         model = self.serve((401, ""))
@@ -195,12 +227,15 @@ class PageTests(unittest.TestCase):
         self.assertEqual(len(model.requests), 1)  # one call per end, not per rerun
 
     def test_failure_shows_the_prepared_card(self):
-        model = FakeModel((500, ""), (500, ""))
+        model = FakeModel((500, ""), (500, ""), json.dumps(GOOD))
         self.addCleanup(model.close)
         with patch("src.ui.common.model_config", return_value=model.config):
             app = self._save(self._app())
-        self.assertIn("书中整理好的建议", " ".join(item.value for item in app.caption))
-        self.assertEqual(len(app.session_state["log"]), 1)
+            self.assertIn("书中整理好的建议", " ".join(item.value for item in app.caption))
+            self.assertEqual(len(app.session_state["log"]), 1)
+            next(button for button in app.button if button.label == "再问一次 AI 教练").click().run()
+            self.assertIn(GOOD["title"], [item.value for item in app.subheader])
+            self.assertEqual(len(app.session_state["log"]), 1)
 
     def test_pain_never_reaches_the_model(self):
         model = FakeModel()

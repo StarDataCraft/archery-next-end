@@ -273,6 +273,7 @@ TEXT = {
         "en": "The AI coach is not available right now, so this is the prepared advice from the book.",
         "zh": "AI 教练暂时连不上，下面是书中整理好的建议。",
     },
+    "ai_retry": {"ja": "AI コーチにもう一度聞く", "en": "Ask the AI coach again", "zh": "再问一次 AI 教练"},
     "archer_note": {"ja": "コーチに伝えたいこと（任意）", "en": "Anything to tell the coach? (optional)", "zh": "想告诉教练的（可选）"},
     "archer_note_example": {
         "ja": "例：3射目から肩が上がった気がする",
