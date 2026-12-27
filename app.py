@@ -1,5 +1,15 @@
 # app.py
+import sys
+
 import streamlit as st
+
+import src
+
+# Streamlit Cloud replaces the files under a running app. Without this, the new
+# page would be combined with modules that were loaded before the update.
+if not hasattr(src, "newest_file") or src.newest_file() != src.LOADED:
+    for name in [name for name in sys.modules if name == "src" or name.startswith("src.")]:
+        del sys.modules[name]
 
 from src.components import browser_store
 from src.state import LANGUAGES, hydrate, init_state, store_data
