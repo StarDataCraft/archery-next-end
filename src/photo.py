@@ -2,8 +2,9 @@
 from __future__ import annotations
 
 import base64
+import io
 from dataclasses import dataclass, field
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Tuple
 
 import cv2
 import numpy as np
@@ -16,6 +17,7 @@ from .target_face import CANON_OUTER, CANON_SIZE
 MAX_UPLOAD_BYTES = 20 * 1024 * 1024
 MAX_IMAGE_DIMENSION = 2400
 MAX_ARROWS = 12
+HISTORY_SIZE, THUMB_SIZE = 720, 160
 MIN_SHARPNESS = 25.0  # variance of the Laplacian on the straight-on view
 MIN_COVERAGE = 0.35  # share of the ring boundaries that must be seen
 BORDER = (60, 60, 60)
@@ -70,6 +72,23 @@ def _data_url(image_rgb: np.ndarray) -> str:
     if not ok:
         raise PhotoError("invalid_image")
     return "data:image/jpeg;base64," + base64.b64encode(buffer.tobytes()).decode("ascii")
+
+
+def history_copies(data: bytes) -> Tuple[bytes, bytes]:
+    """Small photo and thumbnail for the history, encoded anew from any image."""
+    image = decode_photo(io.BytesIO(data))
+    copies = []
+    for size, quality in ((HISTORY_SIZE, 80), (THUMB_SIZE, 70)):
+        scale = min(1.0, size / max(image.shape[:2]))
+        small = cv2.resize(
+            image, (max(1, round(image.shape[1] * scale)), max(1, round(image.shape[0] * scale))),
+            interpolation=cv2.INTER_AREA,
+        )
+        ok, buffer = cv2.imencode(".jpg", cv2.cvtColor(small, cv2.COLOR_RGB2BGR), [cv2.IMWRITE_JPEG_QUALITY, quality])
+        if not ok:
+            raise PhotoError("invalid_image")
+        copies.append(buffer.tobytes())
+    return copies[0], copies[1]
 
 
 def _straight_view(img_rgb: np.ndarray, face: Face) -> np.ndarray:

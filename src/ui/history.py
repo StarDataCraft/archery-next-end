@@ -2,28 +2,34 @@
 from __future__ import annotations
 
 import base64
+import json
 import logging
+from functools import partial
 from typing import Any, Dict, List
 
 import altair as alt
 import pandas as pd
 import streamlit as st
 
+from .. import periods
 from ..advisor import pages, summarize_history
 from ..analysis import sight_correction
+from ..cloud import Cloud, CloudError
 from ..coach import BOOK_CARDS
 from ..components import backup_buttons, end_photo, ends_list
 from ..evidence import entry_points
-from ..insights import DAYS_TO_SHOW, analyze_history, by_conditions, conditions, describe, group_days
+from ..insights import analyze_history, analyze_period, by_conditions, conditions, describe, group_days, summary
 from ..llm import LLMError
 from ..state import STORE_KEY, clean_settings, local_now, parse_time
 from ..storage import clean_log, clean_reviews, export_log_csv, merge_logs, new_id
 from ..target_face import face_svg, get_face, rings_svg
+from . import common
 from .common import backup_reminder, face_name, may_call_model, model_coach, names, pin_move, scorecard, settings, tr
 
 logger = logging.getLogger(__name__)
 VIEWS = ("trends", "ends", "backup")
 ENDS_SHOWN = 30
+MAX_PERIODS = 12
 LINE = "#0B6A9E"
 
 
@@ -66,7 +72,7 @@ def _chart(entries: List[Dict[str, Any]]) -> None:
     order = list(dict.fromkeys(row["x"] for row in rows))
     x = alt.X("x:O", sort=order, title=None if by_day else tr("chart_end_axis"),
               axis=alt.Axis(labelAngle=0, labelOverlap=True, grid=False))
-    y = alt.Y("average:Q", title=None, scale=alt.Scale(zero=False), axis=alt.Axis(tickCount=4, format=".1f"))
+    y = alt.Y("average:Q", title=None, scale=alt.Scale(zero=False), axis=alt.Axis(tickCount=4, format=".2f"))
     ends = alt.Chart(pd.DataFrame(rows)).mark_circle(color=LINE, size=70, opacity=0.35 if by_day else 1).encode(
         x=x, y=y,
         tooltip=[alt.Tooltip("time:N", title=tr("col_time")), alt.Tooltip("scores:N", title=tr("col_scores")),
@@ -138,12 +144,12 @@ def _write_review(history: Dict[str, Any], about: str) -> None:
             if not may_call_model():
                 raise LLMError("visit limit reached")
             answer = summarize_history(*model, history, settings())
+            review = {"id": new_id(), "ts": local_now().isoformat(timespec="seconds"), "about": about, **answer}
+            st.session_state["reviews"] = clean_reviews([*st.session_state["reviews"], review])
         except LLMError as exc:
             logger.warning("Summary not written: %s", exc)
             st.error(tr("review_failed"))
             return
-    review = {"id": new_id(), "ts": local_now().isoformat(timespec="seconds"), "about": about, **answer}
-    st.session_state["reviews"] = clean_reviews([*st.session_state["reviews"], review])
     st.rerun()
 
 
@@ -191,34 +197,42 @@ def _trends(log: List[Dict[str, Any]]) -> None:
     else:
         st.caption(_conditions_name(chosen))
     entries = [entry for entry in log if conditions(entry) == chosen]
-    total_days = len(group_days(entries))
-    recent = DAYS_TO_SHOW[1]
-    if total_days > DAYS_TO_SHOW[0]:
-        recent = st.segmented_control(
-            tr("period"), DAYS_TO_SHOW, default=recent, format_func=names(DAYS_TO_SHOW, lambda n: tr("last_days", count=n)),
-            label_visibility="collapsed", width="stretch",
-        ) or recent
-    history = analyze_history(entries, recent)
+    units = ("recent", *periods.UNITS)
+    unit = st.segmented_control(
+        tr("period"), units, default="recent", format_func=names(units, lambda key: tr(f"unit_{key}")), key="history_unit",
+        label_visibility="collapsed", width="stretch",
+    ) or "recent"
+    if unit == "recent":
+        history, before, latest = analyze_history(entries), [], True
+        label = history["from"] if history["from"] == history["to"] else f"{history['from']} – {history['to']}"
+        before_label = ""
+    else:
+        lang = settings()["language"]
+        parts = periods.split(entries, unit)
+        starts = [start for start, _ in reversed(parts)]
+        labels = {start: periods.name(start, unit, lang) for start in starts}
+        start = st.selectbox(tr("period"), starts, format_func=labels.__getitem__, key=f"period_{unit}",
+                             label_visibility="collapsed")
+        index = len(parts) - 1 - starts.index(start)
+        before = parts[index - 1][1] if index else []
+        history, latest = analyze_period(parts[index][1], before), index == len(parts) - 1
+        label, before_label = labels[start], labels[parts[index - 1][0]] if index else ""
     used = history["entries"]
-    period = history["from"] if history["from"] == history["to"] else f"{history['from']} – {history['to']}"
-    about = f"{_conditions_name(chosen)}  \n{period}"
+    _numbers(used, before, label, before_label)
 
-    with st.container(horizontal=True):
-        st.metric(tr("days_shot"), history["days"])
-        st.metric(tr("ends"), history["ends"])
-        st.metric(tr("arrow_average"), f"{sum(e['scoring']['total'] for e in used) / max(1, history['arrows']):.2f}")
-    st.caption(period)
-
-    st.subheader(tr("trends_title"), anchor=False)
+    st.subheader(tr("trends_title" if unit == "recent" else "trends_title_period"), anchor=False)
     _found(history)
-    if _in_pain(used):
+    if latest and _in_pain(used):
         st.error(tr("pain_pause"))
     else:
-        _practice(history)
-        _reviews(history, about)
+        if latest:
+            _practice(history)
+        _reviews(history, f"{_conditions_name(chosen)}  \n{label}")
 
     st.subheader(tr("charts_title"), anchor=False)
-    _chart(entries)
+    if unit in {"week", "month", "year"}:
+        _by_period(parts, unit, start)
+    _chart(entries if unit == "recent" else used)
     points = [(p["x"], p["y"]) for entry in used for p in entry_points(entry)]
     if len(points) > 1:
         st.markdown(f"**{tr('all_arrows', count=len(used))}**")
@@ -228,6 +242,58 @@ def _trends(log: List[Dict[str, Any]]) -> None:
     _cues(history)
     if len(keys) > 1:
         _compare(log)
+
+
+def _numbers(used: List[Dict[str, Any]], before: List[Dict[str, Any]], label: str, before_label: str) -> None:
+    """Results of the period, next to those of the one before."""
+    now, then = summary(used), summary(before) if before else None
+    with st.container(horizontal=True):
+        st.metric(
+            tr("arrow_average"), f"{now['average']:.2f}", delta_color="off",
+            delta=f"{now['average'] - then['average']:+.2f}" if then else None,
+        )
+        st.metric(tr("ends"), now["ends"], delta=now["ends"] - then["ends"] if then else None, delta_color="off")
+        st.metric(tr("arrows_shot"), now["arrows"], delta=now["arrows"] - then["arrows"] if then else None, delta_color="off")
+    lines = [label, tr("period_line", days=now["days"], best=now["best"], best_of=now["best_of"],
+                       gold=f"{now['gold'] * 100:.0f}")]
+    if now["radius_cm"] is not None:
+        lines.append(tr("period_radius", size=f"{now['radius_cm']:.1f}"))
+    if then:
+        text = tr("period_before", name=before_label)
+        if then["radius_cm"] is not None:
+            text += tr("period_before_radius", size=f"{then['radius_cm']:.1f}")
+        lines.append(text)
+    st.caption("  \n".join(lines))
+
+
+def _by_period(parts: List[Any], unit: str, chosen: Any) -> None:
+    """Score and amount of practice of the latest periods; the chosen one stands out."""
+    shown = parts[-MAX_PERIODS:]
+    if len(shown) < 2:
+        return
+    rows = []
+    for start, entries in shown:
+        numbers = summary(entries)
+        rows.append({"x": periods.short(start, unit), "average": numbers["average"], "arrows": numbers["arrows"],
+                     "ends": numbers["ends"], "chosen": start == chosen})
+    data = pd.DataFrame(rows)
+    x = alt.X("x:O", sort=[row["x"] for row in rows], title=None, axis=alt.Axis(labelAngle=0, labelOverlap=True, grid=False))
+    tooltip = [alt.Tooltip("x:O", title=tr("period")), alt.Tooltip("average:Q", title=tr("average"), format=".2f"),
+               alt.Tooltip("ends:Q", title=tr("ends")), alt.Tooltip("arrows:Q", title=tr("arrows_shot"))]
+    base = alt.Chart(data).encode(x=x, tooltip=tooltip)
+    y = alt.Y("average:Q", title=None, scale=alt.Scale(zero=False), axis=alt.Axis(tickCount=4, format=".2f"))
+    line = base.mark_line(color=LINE, strokeWidth=2).encode(y=y)
+    dots = base.mark_circle(color=LINE, opacity=1, stroke="#FFFFFF", strokeWidth=2).encode(
+        y=y, size=alt.condition("datum.chosen", alt.value(220), alt.value(80))
+    )
+    st.markdown(f"**{tr('chart_periods_' + unit)}**")
+    st.altair_chart((line + dots).properties(height=190), width="stretch")
+    st.markdown(f"**{tr('chart_amount')}**")
+    bars = base.mark_bar(color=LINE, cornerRadiusTopLeft=4, cornerRadiusTopRight=4, size=min(36, 220 // len(rows))).encode(
+        y=alt.Y("arrows:Q", title=None, axis=alt.Axis(tickCount=3, format="d")),
+        opacity=alt.condition("datum.chosen", alt.value(1), alt.value(0.45)),
+    )
+    st.altair_chart(bars.properties(height=140), width="stretch")
 
 
 def _cues(history: Dict[str, Any]) -> None:
@@ -277,6 +343,7 @@ def _detail(entry: Dict[str, Any]) -> None:
             end_id=entry["id"], points=points, view=entry.get("view") or [0.0, 0.0, 1.0],
             rings=rings_svg(get_face(entry["target_face"])),
             labels={"photo": tr("ed_photo"), "face": tr("ed_face"), "aria": tr("photo_aria")},
+            photo=_account_photo(entry["id"]),
         )
     if entry["metrics"].get("spread_cm"):
         st.caption(f"{tr('group_size')} {entry['metrics']['spread_cm']:.1f} cm")
@@ -310,8 +377,41 @@ def _detail(entry: Dict[str, Any]) -> None:
         st.button(tr("delete_yes"), on_click=_delete, args=(entry["id"],))
 
 
+def _jpeg(data: bytes) -> str:
+    return "data:image/jpeg;base64," + base64.b64encode(data).decode("ascii")
+
+
+def _account_photo(entry_id: str) -> str | None:
+    """The photo from the account, for a device that has never seen it."""
+    state, cloud = st.session_state, common.cloud()
+    if not cloud or not state["account"] or entry_id not in state["cloud_photos"]:
+        return None
+    kept = state.get("opened_photo")
+    if not kept or kept[0] != entry_id:
+        try:
+            data = cloud.photo(state["account"]["id"], entry_id)
+        except CloudError:
+            return None
+        kept = state["opened_photo"] = (entry_id, _jpeg(data) if data else None)
+    return kept[1]
+
+
+def _load_thumbs(entries: List[Dict[str, Any]]) -> None:
+    state, cloud = st.session_state, common.cloud()
+    if not cloud or not state["account"]:
+        return
+    missing = [e["id"] for e in entries if e["id"] in state["cloud_photos"] and e["id"] not in state["thumbs"]]
+    try:
+        for entry_id, data in cloud.thumbs(state["account"]["id"], missing).items():
+            state["thumbs"][entry_id] = _jpeg(data)
+    except CloudError:
+        logger.warning("Thumbnails not loaded")
+
+
 def _thumbnail(entry: Dict[str, Any]) -> str:
-    """The printed face, until the photo is read from the browser."""
+    """The photo from the account, or the printed face until the browser finds its own copy."""
+    if entry["id"] in st.session_state["thumbs"]:
+        return st.session_state["thumbs"][entry["id"]]
     dots = [(p["x"], p["y"]) for p in entry_points(entry)]
     svg = face_svg(get_face(entry["target_face"]), dots, numbered=False)
     return "data:image/svg+xml;base64," + base64.b64encode(svg.encode("utf-8")).decode("ascii")
@@ -325,6 +425,7 @@ def _ends(log: List[Dict[str, Any]]) -> None:
     shown = st.session_state.setdefault("ends_shown", ENDS_SHOWN)
     several = len({conditions(entry) for entry in log}) > 1
     days = []
+    _load_thumbs(log[-shown:])
     for day in reversed(group_days(log[-shown:])):
         arrows = sum(entry["arrows_per_end"] for entry in day.ends)
         average = sum(entry["scoring"]["total"] for entry in day.ends) / max(1, arrows)
@@ -363,19 +464,38 @@ def _restore(found: Dict[str, Any]) -> None:
         state["settings"] = clean_settings(found["settings"])
     if not state["log"]:
         state["last_backup"] = {"count": len(added)}  # what was just restored is in that file
-    state["log"], count = merge_logs(state["log"], added)
+    # Restoring is a new decision, also for ends that were deleted on another device.
+    now = local_now().isoformat(timespec="seconds")
+    state["log"], count = merge_logs(state["log"], [{**entry, "updated": now} for entry in added])
+    state["photos_missing"] = set()
     known = {review["id"] for review in state["reviews"]}
     news = [review for review in clean_reviews(found.get("reviews")) if review["id"] not in known]
     state["reviews"] = clean_reviews([*state["reviews"], *news])
     state["import_message"] = ("success", tr("import_done", count=count)) if count else ("info", tr("import_same"))
 
 
+def _full_backup(cloud: Cloud, account: str, content: Dict[str, Any]) -> bytes:
+    """Everything in the account in one file, photos included. Runs when it is asked for."""
+    photos = {item_id: _jpeg(image) for item_id, image in cloud.all_photos(account)}
+    return json.dumps({"app": "next-end", "v": 3, **content, "photos": photos}, ensure_ascii=False).encode("utf-8")
+
+
 def _backup(log: List[Dict[str, Any]]) -> None:
+    signed_in = bool(st.session_state["account"])
+    if signed_in:
+        st.markdown(f"**{tr('where_title')}**  \n{tr('where_account', name=st.session_state['account']['name'])}")
+        content = {name: st.session_state[name] for name in ("settings", "log", "reviews")}
+        st.download_button(
+            tr("download_all"), partial(_full_backup, common.cloud(), st.session_state["account"]["id"], content), f"archery-backup-{local_now():%Y-%m-%d}.json", "application/json",
+            width="stretch", on_click="ignore", icon=":material/download:",
+        )
     last = parse_time((st.session_state["last_backup"] or {}).get("at"))
-    if last:
+    if last and not signed_in:
         st.caption(tr("last_backup", time=last.astimezone(local_now().tzinfo).strftime("%Y-%m-%d %H:%M")))
     label_names = ("backup", "restore", "working", "done", "failed", "unreadable")
-    result = backup_buttons(key=STORE_KEY, count=len(log), labels={name: tr(f"bk_{name}") for name in label_names})
+    result = backup_buttons(
+        key=STORE_KEY, count=len(log), only_restore=signed_in, labels={name: tr(f"bk_{name}") for name in label_names}
+    )
     if result.saved:
         st.session_state["last_backup"] = result.saved
         st.rerun()
@@ -388,7 +508,11 @@ def _backup(log: List[Dict[str, Any]]) -> None:
             tr("download_csv"), ("\ufeff" + export_log_csv(log)).encode("utf-8"), "archery-ends.csv", "text/csv",
             width="stretch", on_click="ignore",
         )
+    if signed_in:
+        return
     st.markdown(f"**{tr('where_title')}**  \n{tr('privacy')}")
+    if common.cloud():
+        st.markdown(tr("where_no_account"))
     st.markdown(tr("where_iphone"))
     st.markdown(tr("where_move"))
 

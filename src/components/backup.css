@@ -6,3 +6,4 @@
 .backup input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .backup p { margin: 0; font-size: 15px; }
 .backup p:empty { display: none; }
+.backup button[hidden] { display: none; }

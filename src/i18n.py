@@ -415,16 +415,6 @@ TEXT = {
         "en": "Period",
         "zh": "时间范围",
     },
-    "last_days": {
-        "ja": "直近 {count} 日",
-        "en": "Last {count} days",
-        "zh": "最近 {count} 天",
-    },
-    "days_shot": {
-        "ja": "練習日",
-        "en": "Days",
-        "zh": "练习天数",
-    },
     "trends_title": {
         "ja": "最近の傾向",
         "en": "Recent tendencies",
@@ -784,6 +774,336 @@ TEXT = {
         "ja": "{conditions}：{ends} エンド、平均 {average}、散布 {spread} cm（10 m あたり {per_10m} cm）",
         "en": "{conditions}: {ends} ends, average {average}, radius {spread} cm ({per_10m} cm per 10 m)",
         "zh": "{conditions}：{ends} 组，平均 {average}，散布 {spread} cm（每 10 米 {per_10m} cm）",
+    },
+    "account": {
+        "ja": "アカウント",
+        "en": "Account",
+        "zh": "账户",
+    },
+    "acc_sign_in": {
+        "ja": "ログイン",
+        "en": "Sign in",
+        "zh": "登录",
+    },
+    "acc_sign_up": {
+        "ja": "新規登録",
+        "en": "Create account",
+        "zh": "注册",
+    },
+    "acc_recover": {
+        "ja": "パスワードを忘れた",
+        "en": "Forgot password",
+        "zh": "忘记密码",
+    },
+    "acc_why": {
+        "ja": "ログインすると、記録と写真がアカウントに残ります。機種変更やブラウザのデータ削除でも消えません。",
+        "en": "Sign in and your history and photos are kept in your account. A new phone or cleared browser data cannot remove them.",
+        "zh": "登录后，记录和照片都存进你的账户。换手机、清除浏览器数据都不会丢。",
+    },
+    "acc_name": {
+        "ja": "アカウント名",
+        "en": "Account name",
+        "zh": "账户名",
+    },
+    "acc_password": {
+        "ja": "パスワード",
+        "en": "Password",
+        "zh": "密码",
+    },
+    "acc_password_new": {
+        "ja": "新しいパスワード",
+        "en": "New password",
+        "zh": "新密码",
+    },
+    "acc_password_current": {
+        "ja": "現在のパスワード",
+        "en": "Current password",
+        "zh": "当前密码",
+    },
+    "acc_password_help": {
+        "ja": "{count} 文字以上。他のサイトと同じものは避けてください。",
+        "en": "At least {count} characters. Do not reuse a password from another site.",
+        "zh": "至少 {count} 个字符，不要和其他网站用同一个密码。",
+    },
+    "acc_invite": {
+        "ja": "招待コード",
+        "en": "Invitation code",
+        "zh": "邀请码",
+    },
+    "acc_sign_up_note": {
+        "ja": "この端末にある記録も一緒に保存されます。データはアプリ運営者のデータベースに暗号化通信で送られます。運営者は技術的には記録を見ることができます。",
+        "en": "The ends on this device are added to the account. Data goes over an encrypted connection to the database of the person who runs this app, who could technically read it.",
+        "zh": "这台设备上已有的记录会一起存进账户。数据经加密连接存到应用管理者的数据库，管理者在技术上能看到记录。",
+    },
+    "acc_recovery": {
+        "ja": "復旧コード",
+        "en": "Recovery code",
+        "zh": "恢复码",
+    },
+    "acc_set_password": {
+        "ja": "パスワードを変更してログイン",
+        "en": "Set password and sign in",
+        "zh": "设置新密码并登录",
+    },
+    "acc_working": {
+        "ja": "処理しています…",
+        "en": "One moment…",
+        "zh": "请稍候…",
+    },
+    "acc_name_bad": {
+        "ja": "アカウント名は 2〜40 文字にしてください。",
+        "en": "Use 2 to 40 characters for the account name.",
+        "zh": "账户名需要 2 到 40 个字符。",
+    },
+    "acc_name_taken": {
+        "ja": "この名前は使われています。別の名前にしてください。",
+        "en": "This name is taken. Choose another one.",
+        "zh": "这个账户名已经有人用了，换一个吧。",
+    },
+    "acc_password_short": {
+        "ja": "パスワードは {count} 文字以上にしてください。",
+        "en": "Use at least {count} characters for the password.",
+        "zh": "密码至少要 {count} 个字符。",
+    },
+    "acc_password_weak": {
+        "ja": "推測されやすいパスワードです。別のものにしてください。",
+        "en": "This password is easy to guess. Choose another one.",
+        "zh": "这个密码太容易猜到，换一个吧。",
+    },
+    "acc_password_wrong": {
+        "ja": "現在のパスワードが違います。",
+        "en": "The current password is not right.",
+        "zh": "当前密码不对。",
+    },
+    "acc_wrong": {
+        "ja": "アカウント名かパスワードが違います。",
+        "en": "The account name or password is not right.",
+        "zh": "账户名或密码不对。",
+    },
+    "acc_recovery_wrong": {
+        "ja": "アカウント名か復旧コードが違います。",
+        "en": "The account name or recovery code is not right.",
+        "zh": "账户名或恢复码不对。",
+    },
+    "acc_invite_wrong": {
+        "ja": "招待コードが違います。",
+        "en": "The invitation code is not right.",
+        "zh": "邀请码不对。",
+    },
+    "acc_too_many": {
+        "ja": "試行回数が多すぎます。しばらく待ってからもう一度お試しください。",
+        "en": "Too many attempts. Wait a while and try again.",
+        "zh": "尝试次数太多，请过一会儿再试。",
+    },
+    "acc_full": {
+        "ja": "今は新しいアカウントを作れません。運営者に連絡してください。",
+        "en": "No more accounts can be created now. Contact the person who runs this app.",
+        "zh": "现在不能再注册新账户，请联系应用管理者。",
+    },
+    "acc_welcome": {
+        "ja": "{name} さん、ログインしました。",
+        "en": "Signed in as {name}.",
+        "zh": "已登录：{name}。",
+    },
+    "acc_added": {
+        "ja": "この端末の {count} エンドをアカウントに追加しました。",
+        "en": " Added {count} ends from this device to the account.",
+        "zh": "这台设备上的 {count} 组已存进账户。",
+    },
+    "acc_recovery_title": {
+        "ja": "復旧コードを保管してください",
+        "en": "Keep this recovery code",
+        "zh": "请保存恢复码",
+    },
+    "acc_recovery_keep": {
+        "ja": "パスワードを忘れた時に必要です。二度と表示されないので、スクリーンショットを撮るかメモしてください。",
+        "en": "You need it if you forget your password. It is shown only this once, so take a screenshot or write it down.",
+        "zh": "忘记密码时要靠它找回账户。只显示这一次，请截图或抄下来。",
+    },
+    "acc_recovery_kept": {
+        "ja": "保管しました",
+        "en": "I have saved it",
+        "zh": "已保存好",
+    },
+    "acc_expired": {
+        "ja": "ログインの期限が切れました。もう一度ログインしてください。",
+        "en": "Your sign-in has expired. Please sign in again.",
+        "zh": "登录已过期，请重新登录。",
+    },
+    "acc_password_changed": {
+        "ja": "パスワードを変更しました。他の端末からはログアウトされました。",
+        "en": "Password changed. Other devices have been signed out.",
+        "zh": "密码已修改，其他设备已退出登录。",
+    },
+    "acc_deleted": {
+        "ja": "アカウントとすべての記録を削除しました。",
+        "en": "The account and all its data have been deleted.",
+        "zh": "账户和全部记录已删除。",
+    },
+    "acc_unsent": {
+        "ja": "まだ送れていない記録があります。接続が戻ってからログアウトしてください。",
+        "en": "Some changes have not been sent yet. Sign out when the connection is back.",
+        "zh": "还有记录没有存进账户，等连接恢复后再退出。",
+    },
+    "acc_waiting": {
+        "ja": "{count} 件がまだ送れていません。つながると自動で送ります。",
+        "en": "{count} changes are waiting and will be sent when the connection is back.",
+        "zh": "还有 {count} 处改动没存进账户，连上后会自动补传。",
+    },
+    "acc_photos_waiting": {
+        "ja": "写真を保存しています。残り {count} 枚。",
+        "en": "Saving photos, {count} to go.",
+        "zh": "正在保存照片，还剩 {count} 张。",
+    },
+    "acc_all_safe": {
+        "ja": "{ends} エンドと写真 {photos} 枚をアカウントに保存済みです。",
+        "en": "{ends} ends and {photos} photos are safe in your account.",
+        "zh": "{ends} 组和 {photos} 张照片都已存进账户。",
+    },
+    "acc_sign_out": {
+        "ja": "ログアウト",
+        "en": "Sign out",
+        "zh": "退出登录",
+    },
+    "acc_change_password": {
+        "ja": "パスワードを変更",
+        "en": "Change password",
+        "zh": "修改密码",
+    },
+    "acc_new_recovery": {
+        "ja": "復旧コードを作り直す",
+        "en": "New recovery code",
+        "zh": "换新的恢复码",
+    },
+    "acc_new_recovery_note": {
+        "ja": "前のコードは使えなくなります。",
+        "en": "The old code stops working.",
+        "zh": "旧的恢复码会失效。",
+    },
+    "acc_delete": {
+        "ja": "アカウントを削除",
+        "en": "Delete account",
+        "zh": "删除账户",
+    },
+    "acc_delete_note": {
+        "ja": "すべての記録と写真が消え、元に戻せません。必要なら先に「記録」の「バックアップ」からダウンロードしてください。",
+        "en": "This removes all ends and photos for good. If you may need them, download everything first under History, Backup.",
+        "zh": "全部记录和照片都会删除，不能恢复。需要的话，先到“历史”的“备份”里下载一份。",
+    },
+    "account_hint": {
+        "ja": "記録はまだこのブラウザの中だけです。右上からログインすると、消えない場所に保存されます。",
+        "en": "Your history is only in this browser so far. Sign in at the top right to keep it for good.",
+        "zh": "记录现在只存在这个浏览器里。点右上角登录，就能长期保存。",
+    },
+    "cloud_down": {
+        "ja": "アカウントに今つながりません。記録はこの端末に残り、つながると自動で送ります。",
+        "en": "Your account cannot be reached right now. Everything is kept on this device and sent when the connection is back.",
+        "zh": "暂时连不上账户。记录先留在这台设备上，连上后会自动补传。",
+    },
+    "cloud_full": {
+        "ja": "保存できる写真の容量がいっぱいです。得点や着弾点は引き続き保存されます。",
+        "en": "There is no room for more photos. Scores and arrow positions are still saved.",
+        "zh": "照片空间已满，新照片存不进账户；得分和落点仍会保存。",
+    },
+    "cloud_photo_large": {
+        "ja": "写真が大きすぎて保存できませんでした。",
+        "en": "A photo was too large to save.",
+        "zh": "有张照片太大，没能保存。",
+    },
+    "unit_recent": {
+        "ja": "最近",
+        "en": "Recent",
+        "zh": "最近",
+    },
+    "unit_day": {
+        "ja": "日",
+        "en": "Day",
+        "zh": "日",
+    },
+    "unit_week": {
+        "ja": "週",
+        "en": "Week",
+        "zh": "周",
+    },
+    "unit_month": {
+        "ja": "月",
+        "en": "Month",
+        "zh": "月",
+    },
+    "unit_year": {
+        "ja": "年",
+        "en": "Year",
+        "zh": "年",
+    },
+    "trends_title_period": {
+        "ja": "この期間の傾向",
+        "en": "Tendencies in this period",
+        "zh": "这段时间的倾向",
+    },
+    "period_line": {
+        "ja": "練習 {days} 日、最高 {best}/{best_of}、9 点以上 {gold}%",
+        "en": "{days} days of practice, best end {best}/{best_of}, {gold}% nines or better",
+        "zh": "练习 {days} 天，最好一组 {best}/{best_of}，9 分以上占 {gold}%",
+    },
+    "period_radius": {
+        "ja": "平均散布半径 {size} cm",
+        "en": "Mean radius {size} cm",
+        "zh": "平均散布半径 {size} cm",
+    },
+    "period_before": {
+        "ja": "比較の相手：{name}",
+        "en": "Compared with {name}",
+        "zh": "对比：{name}",
+    },
+    "period_before_radius": {
+        "ja": "（散布 {size} cm）",
+        "en": " (radius {size} cm)",
+        "zh": "（散布 {size} cm）",
+    },
+    "arrows_shot": {
+        "ja": "矢数",
+        "en": "Arrows",
+        "zh": "箭数",
+    },
+    "chart_periods_week": {
+        "ja": "週ごとの 1 射平均",
+        "en": "Average per arrow, by week",
+        "zh": "每周的单箭平均",
+    },
+    "chart_periods_month": {
+        "ja": "月ごとの 1 射平均",
+        "en": "Average per arrow, by month",
+        "zh": "每月的单箭平均",
+    },
+    "chart_periods_year": {
+        "ja": "年ごとの 1 射平均",
+        "en": "Average per arrow, by year",
+        "zh": "每年的单箭平均",
+    },
+    "chart_amount": {
+        "ja": "射った矢の数",
+        "en": "Arrows shot",
+        "zh": "射箭数量",
+    },
+    "ins_progress_detail_period": {
+        "ja": "この期間（{days} 日）の 1 射平均は {average}、前の期間（{days_before} 日）は {average_before} です。",
+        "en": "{average} per arrow in this period ({days} days), against {average_before} in the one before ({days_before} days).",
+        "zh": "这段时间（{days} 天）单箭平均 {average}，上一段（{days_before} 天）是 {average_before}。",
+    },
+    "where_account": {
+        "ja": "写真、記録、設定は {name} のアカウントに保存されています。どの端末でもログインすれば見られます。",
+        "en": "Photos, history and settings are kept in the account {name}. Sign in on any device to see them.",
+        "zh": "照片、记录和设置都存在账户 {name} 里，在任何设备登录都能看到。",
+    },
+    "where_no_account": {
+        "ja": "消えないように残すには、右上からアカウントを作ってください。",
+        "en": "To keep everything for good, create an account at the top right.",
+        "zh": "想长期保存，请点右上角注册一个账户。",
+    },
+    "download_all": {
+        "ja": "全部ダウンロード（写真も）",
+        "en": "Download everything, photos included",
+        "zh": "下载全部数据（含照片）",
     },
 }
 

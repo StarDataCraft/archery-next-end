@@ -23,7 +23,7 @@ MIN_ENDS = 3  # fewer ends say nothing about a tendency
 MIN_DAYS = 3  # from here on, days are compared instead of ends
 TWO_TESTS = 1.15  # wider margin when one finding rests on two tests
 MIN_BIAS = 0.03  # of the target radius; smaller offsets do not matter
-DAYS_TO_SHOW = (3, 5, 10)
+RECENT_DAYS = 5
 
 # Two-sided 95 % points of Student's t.
 _T95 = {1: 12.71, 2: 4.30, 3: 3.18, 4: 2.78, 5: 2.57, 6: 2.45, 7: 2.36, 8: 2.31, 9: 2.26, 10: 2.23,
@@ -318,6 +318,24 @@ def by_conditions(entries: Iterable[Dict[str, Any]]) -> List[Dict[str, Any]]:
     return rows
 
 
+def summary(entries: Sequence[Dict[str, Any]]) -> Dict[str, Any]:
+    """Plain numbers of any set of ends."""
+    scores = [score for entry in entries for score in entry["scoring"]["scores"]]
+    sizes = [radius for radius in map(_radius, entries) if radius is not None]
+    full = max((entry["arrows_per_end"] for entry in entries), default=0)
+    best = max((entry for entry in entries if entry["arrows_per_end"] == full), key=lambda e: e["scoring"]["total"], default=None)
+    return {
+        "days": len({entry["ts"][:10] for entry in entries}),
+        "ends": len(entries),
+        "arrows": len(scores),
+        "average": sum(scores) / max(1, len(scores)),
+        "gold": sum(score >= 9 for score in scores) / max(1, len(scores)),
+        "radius_cm": float(np.mean(sizes)) if sizes else None,
+        "best": best["scoring"]["total"] if best else None,
+        "best_of": full * 10,
+    }
+
+
 def _pattern(findings: Dict[str, Finding], ends: Sequence[Dict[str, Any]]) -> str:
     """The diagnosis whose book cards fit the tendencies best."""
     if findings["shape"].found:
@@ -335,12 +353,25 @@ def _pattern(findings: Dict[str, Finding], ends: Sequence[Dict[str, Any]]) -> st
     return "protect" if ratio <= 0.085 else "reference"
 
 
-def analyze_history(entries: Sequence[Dict[str, Any]], recent_days: int = 5) -> Dict[str, Any]:
+def analyze_history(entries: Sequence[Dict[str, Any]], recent_days: int = RECENT_DAYS) -> Dict[str, Any]:
     """Everything the history page and the coach need, for one set of conditions."""
     days = group_days(entries)
     recent, earlier = split_days(days, recent_days)
     # With few days, the tendencies use all of them; only progress needs a split.
-    window = recent if len(days) > recent_days else days
+    return _analyze(recent if len(days) > recent_days else days, recent, earlier, entries)
+
+
+def analyze_period(entries: Sequence[Dict[str, Any]], before: Sequence[Dict[str, Any]]) -> Dict[str, Any]:
+    """The same for one week, month or year, compared with the one before."""
+    days = group_days(entries)
+    result = _analyze(days, days, group_days(before), entries)
+    result["findings"]["progress"].values["period"] = True
+    return result
+
+
+def _analyze(
+    window: List[Day], recent: List[Day], earlier: List[Day], entries: Sequence[Dict[str, Any]]
+) -> Dict[str, Any]:
     ends = _ends(window)
     findings = {
         finding.key: finding
@@ -382,7 +413,7 @@ def describe(finding: Finding, lang: str) -> Tuple[str, str]:
     """Headline and evidence of a tendency that was found."""
     v, key = finding.values, f"ins_{finding.key}_{finding.state}"
     if finding.key == "progress":
-        detail = t("ins_progress_detail", lang, days=v["days"], average=f"{v['average']:.2f}",
+        detail = t("ins_progress_detail_period" if v.get("period") else "ins_progress_detail", lang, days=v["days"], average=f"{v['average']:.2f}",
                    days_before=v["days_before"], average_before=f"{v['average_before']:.2f}")
         change = v.get("size_change")
         if change is not None:
