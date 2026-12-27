@@ -7,17 +7,30 @@
 const DB_NAME = "archery-next-end";
 const DB_STORES = ["log", "reviews", "photos", "queue", "meta"];
 
-function openDb() {
-  globalThis.__nextEndDb ??= new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, 1);
-    request.onupgradeneeded = () => DB_STORES.forEach((name) => request.result.createObjectStore(name));
+function connect(version) {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(DB_NAME, version);
+    request.onupgradeneeded = () => {
+      const have = request.result.objectStoreNames;
+      DB_STORES.filter((name) => !have.contains(name)).forEach((name) => request.result.createObjectStore(name));
+    };
     request.onsuccess = () => {
       const db = request.result;
       db.onclose = db.onversionchange = () => { db.close(); globalThis.__nextEndDb = null; };
       resolve(db);
     };
     request.onerror = () => reject(request.error);
-  }).catch((error) => { globalThis.__nextEndDb = null; throw error; });
+  });
+}
+
+function openDb() {
+  globalThis.__nextEndDb ??= (async () => {
+    const db = await connect();
+    if (DB_STORES.every((name) => db.objectStoreNames.contains(name))) return db;
+    const next = db.version + 1; // made by an older version, or incomplete
+    db.close();
+    return connect(next);
+  })().catch((error) => { globalThis.__nextEndDb = null; throw error; });
   return globalThis.__nextEndDb;
 }
 
