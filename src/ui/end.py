@@ -1,26 +1,41 @@
 """Record one end: photo or manual, confirm the points, read the advice."""
 from __future__ import annotations
 
+import base64
+import binascii
 import io
 import logging
+import re
 from typing import Any, Dict
 
 import streamlit as st
 
 from ..advisor import ask_coach, pages, tailored_advice, with_model
 from ..analysis import analyze_end
-from ..components import target_editor
+from ..components import photo_picker, target_editor
+from ..insights import MIN_ENDS, analyze_history, conditions
 from ..llm import MAX_QUESTION, LLMError
-from ..photo import MAX_ARROWS, PhotoError, analyze_photo, clean_points, decode_photo, photo_key
+from ..photo import MAX_ARROWS, PhotoError, analyze_photo, clean_points, decode_photo
 from ..scoring import score_end
-from ..state import NUMBER_LIMITS, SELF_REPORTS, local_now, start_new_end
-from ..storage import make_log_entry, new_id, upsert
+from ..state import NUMBER_LIMITS, SELF_REPORTS, local_now, parse_time, resume, start_new_end
+from ..storage import make_log_entry, new_id, seen_cues, upsert
 from ..target_face import TARGET_FACES, face_svg, get_face
-from .common import bound, face_name, model_coach, names, offset_text, scorecard, settings, tr
+from .common import (
+    backup_reminder,
+    bound,
+    face_name,
+    may_call_model,
+    model_coach,
+    names,
+    offset_text,
+    pin_move,
+    scorecard,
+    settings,
+    tr,
+)
 
 logger = logging.getLogger(__name__)
-SOURCES = ("upload", "camera", "manual")
-MAX_MODEL_CALLS = 30  # per visit, so that one visitor cannot use up the free quota
+SOURCES = ("photo", "manual")
 PAIN_WORDS = ("疼", "痛", "pain", "hurt", "ache")
 
 
@@ -36,9 +51,21 @@ def _misses(end: Dict[str, Any]) -> int:
     return _slots(end) - len(end["points"]) if end["rest_missed"] else 0
 
 
+def _time(end: Dict[str, Any]) -> Any:
+    return parse_time(end["ts"]) or local_now()
+
+
+def _before(end: Dict[str, Any]) -> list[Dict[str, Any]]:
+    """Ends shot before this one; an edited end is not compared with itself."""
+    now = _time(end)
+    log = [entry for entry in st.session_state["log"] if entry["id"] != end["id"] and parse_time(entry["ts"]) <= now]
+    return seen_cues(log, now.isoformat())
+
+
 def _calculated(end: Dict[str, Any]) -> Dict[str, Any]:
     chosen = settings()
-    return analyze_end(
+    log = _before(end)
+    result = analyze_end(
         end["points"],
         face_key=chosen["target_face"],
         distance_m=chosen["distance_m"],
@@ -51,9 +78,11 @@ def _calculated(end: Dict[str, Any]) -> Dict[str, Any]:
         coach_mode=chosen["coach_mode"],
         self_report=_report(end),
         quality=end["quality"],
-        # An edited end must not be compared with its own earlier version.
-        log=[entry for entry in st.session_state["log"] if entry["id"] != end["id"]],
+        log=log,
     )
+    same = [e for e in log if conditions(e) == (chosen["distance_m"], chosen["target_face"], chosen["bow"])]
+    result["history"] = analyze_history(same) if len(same) >= MIN_ENDS else None
+    return result
 
 
 def _report(end: Dict[str, Any]) -> str:
@@ -65,7 +94,7 @@ def _report(end: Dict[str, Any]) -> str:
 
 def _answer_key(end: Dict[str, Any]) -> list[Any]:
     chosen = settings()
-    return [end["rev"], end["self_report"], end["archer_note"], end["rest_missed"], list(chosen["focus"]),
+    return [end["rev"], end["ts"], end["self_report"], end["archer_note"], end["rest_missed"], list(chosen["focus"]),
             *(chosen[key] for key in ("language", "bow", "handedness", "target_face", "distance_m", "coach_mode",
                                       "shaft_mm", "sight_cm"))]
 
@@ -82,7 +111,7 @@ def _log_end(end: Dict[str, Any], result: Dict[str, Any]) -> None:
     chosen = settings()
     entry = make_log_entry(
         entry_id=end["id"],
-        now=local_now(),
+        now=_time(end),
         distance_m=chosen["distance_m"],
         handedness=chosen["handedness"],
         target_face=chosen["target_face"],
@@ -90,14 +119,12 @@ def _log_end(end: Dict[str, Any], result: Dict[str, Any]) -> None:
         points=end["points"],
         result=result,
         self_report=end["self_report"],
+        note=end["archer_note"].strip(),
+        questions=end["questions"],
+        view=end["transform"],
+        saved=parse_time(end["saved"]),
     )
     st.session_state["log"] = upsert(st.session_state["log"], entry)
-
-
-def _may_call_model() -> bool:
-    used = st.session_state.get("model_calls", 0)
-    st.session_state["model_calls"] = used + 1
-    return used < MAX_MODEL_CALLS
 
 
 def _consult_model(end: Dict[str, Any], result: Dict[str, Any]) -> None:
@@ -110,7 +137,7 @@ def _consult_model(end: Dict[str, Any], result: Dict[str, Any]) -> None:
     written = None
     with st.spinner(tr("ai_thinking")):
         try:
-            if not _may_call_model():
+            if not may_call_model():
                 raise LLMError("visit limit reached")
             written = tailored_advice(
                 *model, result, settings(), self_report=end["self_report"], archer_note=end["archer_note"]
@@ -128,9 +155,32 @@ def _consult_model(end: Dict[str, Any], result: Dict[str, Any]) -> None:
 
 def _save() -> None:
     end = _end()
-    end["confirmed"] = True
+    now = local_now().isoformat(timespec="seconds")
+    end.update(confirmed=True, ts=end["ts"] or now, saved=end["saved"] or now)
     _log_end(end, _result(end))
 
+
+def _save_and_next() -> None:
+    _save()
+    start_new_end()
+
+
+def _skip() -> None:
+    """Leave this photo out; the browser drops it from its queue."""
+    if _end()["token"]:
+        st.session_state["skipped"].append(_end()["token"])
+    start_new_end()
+
+
+def _skip_all() -> None:
+    st.session_state["skipped"].extend(_end()["left_tokens"])
+    _skip()
+
+
+def _set_time() -> None:
+    chosen = st.session_state[f"w_time_{_end()['id']}"]
+    if chosen:
+        _end()["ts"] = chosen.replace(tzinfo=local_now().tzinfo).isoformat(timespec="seconds")
 
 
 def _retry_model() -> None:
@@ -150,16 +200,21 @@ def _set_source() -> None:
         start_new_end()
 
 
-def _set_missed() -> None:
-    _end()["rest_missed"] = st.session_state["w_rest_missed"]
+def _field(widget: Any, name: str, label: str, **options: Any) -> None:
+    """A widget for ``end[name]``.
 
+    Its key contains the end's id. With a shared key the browser would bring
+    back what was typed for the end before.
+    """
+    end = _end()
+    key = f"w_{name}_{end['id']}"
 
-def _set_note() -> None:
-    _end()["archer_note"] = st.session_state["w_archer_note"][:MAX_QUESTION]
+    def copy() -> None:
+        value = st.session_state[key]
+        end[name] = value[:MAX_QUESTION] if isinstance(value, str) else value
 
-
-def _set_report() -> None:
-    _end()["self_report"] = st.session_state["w_self_report"]
+    st.session_state[key] = end[name]
+    widget(label, key=key, on_change=copy, **options)
 
 
 # ---- recording
@@ -182,31 +237,40 @@ def _conditions() -> None:
         bound(st.number_input, "arrows", tr("arrows"), min_value=low, max_value=high, step=1)
 
 
-def _load_photo(end: Dict[str, Any], file: Any) -> None:
-    data = file.getvalue()
-    key = photo_key(data)
-    if key == end["photo_key"]:
+def _load_photo(end: Dict[str, Any], sent: Dict[str, Any]) -> None:
+    """Take over one photo from the browser's queue."""
+    if not re.fullmatch(r"[0-9a-f]{12}", str(sent.get("id"))):
         return
-    fresh = {
-        "photo_key": key, "rev": new_id(), "photo": None, "points": [], "error": None, "unsure": [],
-        "face_found": False, "quality": None, "found": 0, "debug": {}, "transform": [0.0, 0.0, 1.0], "rest_missed": False,
-    }
+    now = local_now()
+    taken = parse_time(sent.get("taken"))
+    waiting = [str(token) for token in sent.get("tokens") or []]
+    end.update(
+        id=sent["id"], rev=new_id(), token=str(sent.get("token")), left=len(waiting), left_tokens=waiting,
+        notice=str(sent.get("message") or ""), error=None,
+        ts=(taken if taken and taken <= now else now).isoformat(timespec="seconds"),
+    )
     try:
         with st.spinner(tr("processing_photo")):
+            data = base64.b64decode(str(sent.get("data")).partition(",")[2], validate=True)
             photo = analyze_photo(decode_photo(io.BytesIO(data)), int(settings()["arrows"]))
     except PhotoError as exc:
-        fresh["error"] = exc.args[0]
+        end["error"] = exc.args[0]
+        return
+    except binascii.Error:
+        end["error"] = "invalid_image"
+        return
     except Exception:
         logger.exception("Target photo analysis failed")
-        fresh["error"] = "cv_error"
-    else:
-        fresh.update(
-            photo=photo.data_url, points=photo.points, found=len(photo.points),
-            face_found=photo.face_found, unsure=photo.unsure, quality=photo.quality, debug=photo.debug,
-        )
-        if len(photo.points) > settings()["arrows"]:
-            settings()["arrows"] = len(photo.points)
-    end.update(fresh)
+        end["error"] = "cv_error"
+        return
+    end.update(
+        photo=photo.data_url, points=photo.points, found=len(photo.points),
+        face_found=photo.face_found, unsure=photo.unsure, quality=photo.quality, debug=photo.debug,
+    )
+    draft = st.session_state["draft"]
+    if draft and draft.get("id") == end["id"]:  # a refresh interrupted this one
+        st.session_state["draft"] = None
+        resume(end, draft)
 
 
 def _photo_message(end: Dict[str, Any]) -> None:
@@ -238,20 +302,34 @@ def _editor(end: Dict[str, Any]) -> None:
         # Freeze the starting points: resending edits would only cost traffic.
         end.update(start_rev=end["rev"], start=(list(end["points"]), list(end["transform"])))
     points, transform = end["start"]
-    value = target_editor(
+    target_editor(
         rev=end["rev"],
         points=points,
         transform=transform,
         photo=end["photo"],
         min_score=get_face(chosen["target_face"]).min_score,
-        max_points=min(MAX_ARROWS, int(chosen["arrows"])),
+        # More arrows may be in the photo than the usual number.
+        max_points=min(MAX_ARROWS, max(int(chosen["arrows"]), end["found"], len(points))),
         labels={name: tr(f"ed_{name}") for name in names},
+        save_as=end["id"],
     )
-    if value:
-        end["points"] = clean_points(value.get("points"))
-        moved = value.get("tf")
-        if isinstance(moved, list) and len(moved) == 3 and all(isinstance(v, (int, float)) for v in moved):
-            end["transform"] = moved
+    take_edits()
+
+
+def take_edits() -> None:
+    """Copy the marks from the editor.
+
+    Called before the page is drawn as well, so that the browser's copy of the
+    unfinished end includes the last change.
+    """
+    end = _end()
+    value = (st.session_state.get("target_editor") or {}).get("value")
+    if end["confirmed"] or not value or value.get("rev") != end["rev"]:
+        return
+    end["points"] = clean_points(value.get("points"))
+    moved = value.get("tf")
+    if isinstance(moved, list) and len(moved) == 3 and all(isinstance(v, (int, float)) for v in moved):
+        end["transform"] = moved
 
 
 def _choose_source(end: Dict[str, Any]) -> None:
@@ -267,18 +345,36 @@ def _choose_source(end: Dict[str, Any]) -> None:
     )
     if end["source"] == "manual":
         return
-    if end["source"] == "upload":
-        file = st.file_uploader(tr("upload_help"), type=["jpg", "jpeg", "png", "webp"], key=f"file_{end['id']}")
-    else:
-        file = st.camera_input(tr("camera"), key=f"camera_{end['id']}")
-    if file is not None:
-        _load_photo(end, file)
-        if end["photo"] is not None:
-            st.rerun()  # the picker makes room for the target
     if end["error"]:
         st.error(tr(end["error"]))
         if end["error"] == "cv_error":
             st.caption(tr("cv_error_hint"))
+        _skip_buttons(end)
+        return
+    names_ = ("help", "choose", "camera", "preparing", "analyzing", "repeated", "unreadable", "full", "failed")
+    sent = photo_picker(
+        turn=end["id"], skipped=st.session_state["skipped"], labels={name: tr(f"pick_{name}") for name in names_}
+    )
+    if sent:
+        _load_photo(end, sent)
+        st.rerun()  # the picker makes room for the target
+
+
+def _skip_buttons(end: Dict[str, Any]) -> None:
+    if not end["left"]:
+        st.button(tr("other_photo"), width="stretch", on_click=_skip)
+        return
+    st.button(tr("skip_photo"), width="stretch", on_click=_skip)
+    st.button(tr("skip_all", count=end["left"] + 1), width="stretch", type="tertiary", on_click=_skip_all)
+
+
+def _shot_at(end: Dict[str, Any]) -> None:
+    when = _time(end)
+    with st.popover(tr("shot_at", time=when.strftime("%Y-%m-%d %H:%M")), icon=":material/schedule:", width="stretch"):
+        key = f"w_time_{end['id']}"
+        st.session_state[key] = when.replace(tzinfo=None, second=0)
+        st.datetime_input(tr("shot_at_label"), key=key, on_change=_set_time, max_value=local_now().replace(
+            tzinfo=None, second=0, microsecond=0), help=tr("shot_at_help"))
 
 
 def _record(end: Dict[str, Any]) -> None:
@@ -289,6 +385,10 @@ def _record(end: Dict[str, Any]) -> None:
     if end["source"] != "manual":
         if end["photo"] is None:
             return
+        if end["left"]:
+            st.caption(tr("photos_left", count=end["left"]))
+        if end["notice"]:
+            st.caption(end["notice"])
         _photo_message(end)
     _editor(end)
 
@@ -302,46 +402,34 @@ def _record(end: Dict[str, Any]) -> None:
     if missing:
         if not end["rest_missed"]:
             st.caption(tr("still_missing", count=missing))
-        st.session_state["w_rest_missed"] = end["rest_missed"]
-        st.toggle(tr("rest_missed", count=missing), key="w_rest_missed", on_change=_set_missed)
+        _field(st.toggle, "rest_missed", tr("rest_missed", count=missing))
 
-    st.session_state["w_self_report"] = end["self_report"]
-    st.selectbox(
-        tr("end_self_report"),
-        options=SELF_REPORTS,
-        format_func=names(SELF_REPORTS, lambda key: tr(f"self_{key}")),
-        key="w_self_report",
-        on_change=_set_report,
-        help=tr("end_self_report_help"),
+    _field(
+        st.selectbox, "self_report", tr("end_self_report"), options=SELF_REPORTS,
+        format_func=names(SELF_REPORTS, lambda key: tr(f"self_{key}")), help=tr("end_self_report_help"),
     )
     model = model_coach()
+    _field(
+        st.text_input, "archer_note", tr("archer_note"), max_chars=MAX_QUESTION, placeholder=tr("archer_note_example")
+    )
     if model:
-        st.session_state["w_archer_note"] = end["archer_note"]
-        st.text_input(
-            tr("archer_note"), key="w_archer_note", on_change=_set_note, max_chars=MAX_QUESTION,
-            placeholder=tr("archer_note_example"),
-        )
         st.caption(tr("ai_privacy", provider=model[0].provider))
+    if end["photo"]:
+        _shot_at(end)
+    blocked = missing > 0 and not end["rest_missed"]
+    if end["left"]:
+        st.button(tr("save_next"), type="primary", width="stretch", on_click=_save_and_next, disabled=blocked)
     st.button(
-        tr("save_end"), type="primary", width="stretch", on_click=_save, disabled=missing > 0 and not end["rest_missed"]
+        tr("save_end"), type="secondary" if end["left"] else "primary", width="stretch", on_click=_save, disabled=blocked
     )
     if end["photo"]:
-        st.button(tr("other_photo"), width="stretch", on_click=start_new_end)
+        _skip_buttons(end)
     if end["debug"]:
         with st.expander(tr("debug")):
             st.write({"quality": end["quality"], **end["debug"]})
 
 
 # ---- result
-
-
-def _pin_move(sight: Dict[str, float]) -> str:
-    parts = []
-    if abs(sight["pin_x_mm"]) >= 0.2:
-        parts.append(f"{tr('dir_right' if sight['pin_x_mm'] > 0 else 'dir_left')} {abs(sight['pin_x_mm']):.1f} mm")
-    if abs(sight["pin_y_mm"]) >= 0.2:
-        parts.append(f"{tr('move_up' if sight['pin_y_mm'] > 0 else 'move_down')} {abs(sight['pin_y_mm']):.1f} mm")
-    return (", " if settings()["language"] == "en" else "、").join(parts)
 
 
 def _advice(result: Dict[str, Any]) -> None:
@@ -361,7 +449,7 @@ def _advice(result: Dict[str, Any]) -> None:
         st.markdown(advice["pass_fail"])
     if diagnosis:
         st.markdown(f"**{tr('coach_evidence')}**  \n{diagnosis['evidence']}")
-    move = _pin_move(result["sight"]) if result["sight"] else ""
+    move = pin_move(result["sight"]) if result["sight"] else ""
     if move:
         st.markdown(
             f"**{tr('sight_title')}**  \n{tr('sight_body', move=move, sight_cm=settings()['sight_cm'])}"
@@ -415,7 +503,7 @@ def _questions(end: Dict[str, Any], result: Dict[str, Any]) -> None:
     if sent and question.strip():
         with st.spinner(tr("ai_thinking")):
             try:
-                if not _may_call_model():
+                if not may_call_model():
                     raise LLMError("visit limit reached")
                 answer = ask_coach(
                     *model, result, settings(), self_report=_report(end), question=question,
@@ -426,6 +514,7 @@ def _questions(end: Dict[str, Any], result: Dict[str, Any]) -> None:
                 st.error(tr("ask_failed"))
                 return
         end["questions"].append({"question": question.strip(), **answer})
+        _log_end(end, result)
         st.rerun()
 
 
@@ -460,7 +549,8 @@ def _review(end: Dict[str, Any]) -> None:
         )
     if result["advice"]:
         _questions(end, result)
-    st.button(tr("next_end"), type="primary", width="stretch", on_click=start_new_end)
+    backup_reminder()
+    st.button(tr("next_photo", count=end["left"]) if end["left"] else tr("next_end"), type="primary", width="stretch", on_click=start_new_end)
     st.button(tr("edit_end"), width="stretch", on_click=_edit)
 
 

@@ -62,12 +62,13 @@ def _core(points: Any) -> np.ndarray:
     return np.delete(xy, int(outlier["index"]), axis=0) if outlier else xy
 
 
-def group_axis(ends: Sequence[Any]) -> Dict[str, Any]:
+def group_axis(ends: Sequence[Any], z: float = Z_90) -> Dict[str, Any]:
     """Test whether groups are wider in one axis, pooling several ends.
 
     Each end keeps its own centre, so a sight change between ends does not
     inflate the spread. ``critical`` is the ratio that pure chance exceeds
-    about once in ten tries; it falls as more arrows are pooled.
+    about once in ten tries (with the default ``z``); it falls as more arrows
+    are pooled.
     """
     sum_x = sum_y = 0.0
     dof = used = 0
@@ -84,7 +85,7 @@ def group_axis(ends: Sequence[Any]) -> Dict[str, Any]:
     if dof < 2 or max(sum_x, sum_y) <= 1e-9:
         return result
     ratio = math.sqrt(max(sum_x, sum_y) / max(min(sum_x, sum_y), 1e-9))
-    critical = math.exp(Z_90 / math.sqrt(dof - 1))
+    critical = math.exp(z / math.sqrt(dof - 1))
     leaning = "horizontal" if sum_x > sum_y else "vertical"
     result.update(ratio=float(min(ratio, 99.0)), critical=float(critical))
     if ratio >= critical and ratio >= 1.25:

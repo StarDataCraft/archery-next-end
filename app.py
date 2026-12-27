@@ -2,7 +2,7 @@
 import streamlit as st
 
 from src.components import browser_store
-from src.state import LANGUAGES, STORE_KEY, hydrate, init_state, store_text
+from src.state import LANGUAGES, hydrate, init_state, store_data
 from src.ui import end, history, settings
 from src.ui.common import bound, tr
 
@@ -13,9 +13,10 @@ def main() -> None:
     init_state()
     # Streamlit reserves 6rem above the page; on a phone that is an eighth of it.
     st.html("<style>.stMainBlockContainer{padding-top:3.75rem;padding-bottom:3rem}</style>")
-    store = browser_store(key=STORE_KEY, text=store_text())
-    if store.loaded is not None and not st.session_state["hydrated"]:
-        hydrate(store.loaded.get("text"))
+    end.take_edits()
+    store = browser_store(store_data())
+    if store.loaded and not st.session_state["hydrated"]:
+        hydrate(store.loaded)
         st.session_state["store_ok"] = bool(store.loaded.get("ok"))
         st.rerun()
 

@@ -5,13 +5,17 @@ import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest.mock import patch
 
+import numpy as np
+
 from src import llm
-from src.advisor import ask_coach, tailored_advice, with_model
+from src.advisor import ask_coach, summarize_history, tailored_advice, with_model
 from src.analysis import analyze_end
 from src.book import CARD_NOTES, NOTES, NOTES_BY_ID, find_notes
 from src.coach import BOOK_CARDS, DIAGNOSIS_CANDIDATES, SELF_REPORT_CARD
+from src.insights import analyze_history
 from src.state import DEFAULT_SETTINGS
 from tests.helpers import as_points
+from tests.test_insights import make_history
 
 POINTS = as_points([(390, 450), (510, 450), (450, 440), (450, 460), (410, 455), (490, 446)])
 GOOD = {
@@ -162,6 +166,26 @@ class ModelTests(unittest.TestCase):
         )
         self.assertEqual(answer["note_ids"], ["wind_body"])
         self.assertIn("[wind_body]", model.requests[0][2]["messages"][1]["content"])
+
+    def test_summary_of_many_ends(self):
+        log = make_history(np.random.default_rng(1), 6, shift=(-50, 0))
+        log[-1]["note"] = "站位好像变了"
+        history = analyze_history(log)
+        notes = find_notes(diagnosis=history["pattern"], card_id=history["topics"][0], limit=11)
+        good = {"topic": history["topics"][0], "note_ids": [notes[0].id, "nope"], "title": "一直偏左", "cue": "先站好再抬弓。",
+                "summary": "最近六天箭群都落在左侧，可能和站位有关。", "plan": ["先在近距离射两组。", "回到原距离射三组。"],
+                "check": "看之后三天的箭群中心。"}
+        model = self.serve(json.dumps(good))
+        answer = summarize_history(model.config, self.budget, history, self.settings)
+        self.assertEqual((answer["note_ids"], answer["pages"]), ([notes[0].id], notes[0].pages))
+        prompt = model.requests[0][2]["messages"][1]["content"]
+        self.assertIn("Your groups keep landing left", prompt)
+        self.assertIn("站位好像变了", prompt)
+        self.assertNotIn("2026-01", prompt)  # no dates leave the browser
+        for change in ({"plan": ["一步"]}, {"topic": "x"}, {"note_ids": []}, {"summary": "Groups sit left."}):
+            with self.subTest(change), self.assertRaises(llm.LLMError):
+                reply = json.dumps({**good, **change})
+                summarize_history(self.serve(reply, reply).config, self.budget, history, self.settings)
 
     def test_markup_is_removed(self):
         text = llm.clean_text("**注意** ![x](http://a.b/c) [点我](https://evil.example) <b>弦</b>", 100)

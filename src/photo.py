@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import base64
-import hashlib
 from dataclasses import dataclass, field
 from typing import Any, Dict, List
 
@@ -34,10 +33,6 @@ class PhotoAnalysis:
     unsure: List[int] = field(default_factory=list)  # indexes of points to double-check
     quality: Dict[str, Any] = field(default_factory=dict)
     debug: Dict[str, Any] = field(default_factory=dict)
-
-
-def photo_key(data: bytes) -> str:
-    return hashlib.sha256(data).hexdigest()[:20]
 
 
 def decode_photo(file) -> np.ndarray:

@@ -1,0 +1,11 @@
+.picker { font-family: var(--st-font); color: var(--st-text-color); }
+.picker p { margin: 0 0 10px; font-size: 16px; line-height: 1.5; }
+.buttons { display: flex; gap: 10px; }
+.buttons label { flex: 1 1 0; display: flex; align-items: center; justify-content: center; min-height: 52px; padding: 6px 10px; border: 1px solid var(--st-border-color); border-radius: 6px; font-size: 16px; text-align: center; cursor: pointer; touch-action: manipulation; }
+.buttons label.main { flex-grow: 1.6; background: var(--st-primary-color); border-color: var(--st-primary-color); color: #fff; }
+.buttons label:hover { border-color: var(--st-primary-color); }
+.buttons label:focus-within { outline: 3px solid var(--st-primary-color); outline-offset: 2px; }
+.buttons input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.busy .buttons { opacity: .45; pointer-events: none; }
+.picker .status { margin: 10px 0 0; }
+.picker .status:empty { display: none; }

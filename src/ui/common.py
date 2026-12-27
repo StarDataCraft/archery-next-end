@@ -8,6 +8,8 @@ from .. import llm
 from ..i18n import t
 from ..target_face import RING_FILL, get_face
 
+ENDS_BEFORE_BACKUP = 20
+MAX_MODEL_CALLS = 30  # per visit, so that one visitor cannot use up the free quota
 FONT = "font-variant-numeric:tabular-nums;font-family:inherit"
 
 
@@ -49,6 +51,12 @@ def model_coach() -> tuple[llm.LLMConfig, llm.DailyBudget] | None:
     """The language model, when the owner configured one and it is switched on."""
     config = model_config()
     return (config, _budget()) if config and settings()["coach_mode"] == "ai" else None
+
+
+def may_call_model() -> bool:
+    used = st.session_state.get("model_calls", 0)
+    st.session_state["model_calls"] = used + 1
+    return used < MAX_MODEL_CALLS
 
 
 def model_config() -> llm.LLMConfig | None:
@@ -105,3 +113,22 @@ def offset_text(dx_cm: float, dy_cm: float) -> str:
         parts.append(f"{tr('dir_up' if dy_cm > 0 else 'dir_down')} {abs(dy_cm):.1f} cm")
     joiner = ", " if settings()["language"] == "en" else "、"
     return joiner.join(parts) or tr("on_centre")
+
+
+def pin_move(sight: Dict[str, float]) -> str:
+    """How far to move the sight pin, in words."""
+    parts = []
+    if abs(sight["pin_x_mm"]) >= 0.2:
+        parts.append(f"{tr('dir_right' if sight['pin_x_mm'] > 0 else 'dir_left')} {abs(sight['pin_x_mm']):.1f} mm")
+    if abs(sight["pin_y_mm"]) >= 0.2:
+        parts.append(f"{tr('move_up' if sight['pin_y_mm'] > 0 else 'move_down')} {abs(sight['pin_y_mm']):.1f} mm")
+    return (", " if settings()["language"] == "en" else "、").join(parts)
+
+
+def backup_reminder() -> None:
+    """Browsers may delete stored data, so many new ends call for a backup."""
+    log, last = st.session_state["log"], st.session_state["last_backup"] or {}
+    known = last.get("count")
+    fresh = len(log) - (known if isinstance(known, int) else 0)
+    if fresh >= ENDS_BEFORE_BACKUP:
+        st.warning(tr("backup_due", count=fresh), icon=":material/save:")

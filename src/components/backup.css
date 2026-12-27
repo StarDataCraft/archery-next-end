@@ -1,0 +1,8 @@
+.backup { display: flex; flex-direction: column; gap: 10px; font-family: var(--st-font); color: var(--st-text-color); }
+.backup button, .backup label { display: flex; align-items: center; justify-content: center; min-height: 48px; border: 1px solid var(--st-border-color); border-radius: 6px; background: var(--st-background-color); color: inherit; font: inherit; font-size: 16px; cursor: pointer; }
+.backup button { background: var(--st-primary-color); border-color: var(--st-primary-color); color: #fff; }
+.backup button:disabled { opacity: .45; cursor: default; }
+.backup button:focus-visible, .backup label:focus-within { outline: 3px solid var(--st-primary-color); outline-offset: 2px; }
+.backup input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.backup p { margin: 0; font-size: 15px; }
+.backup p:empty { display: none; }

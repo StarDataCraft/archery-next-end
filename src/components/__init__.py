@@ -13,14 +13,32 @@ def _read(name: str) -> str:
     return (_HERE / name).read_text(encoding="utf-8")
 
 
+_DB = _read("db.js")  # shared by every component that touches the browser's database
 _editor = st.components.v2.component(
     "next_end_target_editor",
     html=_read("editor.html"),
     css=_read("editor.css"),
-    js=_read("editor.js"),
+    js=_DB + _read("editor.js"),
 )
-_store = st.components.v2.component(
-    "next_end_browser_store", html='<span hidden></span>', js=_read("store.js")
+_store = st.components.v2.component("next_end_store", html="<span hidden></span>", js=_DB + _read("store.js"))
+_picker = st.components.v2.component(
+    "next_end_picker", html=_read("picker.html"), css=_read("picker.css"), js=_DB + _read("picker.js")
+)
+_ends = st.components.v2.component(
+    "next_end_list", html='<div class="ends"></div>', css=_read("ends.css"), js=_DB + _read("ends.js")
+)
+_photo = st.components.v2.component(
+    "next_end_photo",
+    html='<div class="shot"><svg viewBox="25 25 850 850" role="img"></svg><button type="button" hidden></button></div>',
+    css=_read("photo.css"),
+    js=_DB + _read("photo.js"),
+)
+_backup = st.components.v2.component(
+    "next_end_backup",
+    html='<div class="backup"><button type="button"></button>'
+         '<label><input type="file" accept=".json,application/json"><span></span></label><p role="status"></p></div>',
+    css=_read("backup.css"),
+    js=_DB + _read("backup.js"),
 )
 
 
@@ -37,19 +55,21 @@ def target_editor(
     min_score: int,
     max_points: int,
     labels: Dict[str, str],
-) -> Optional[Dict[str, Any]]:
-    """Return the edited value for ``rev``, or ``None`` before the first edit.
+    save_as: Optional[str] = None,
+) -> None:
+    """The edited value is in ``st.session_state["target_editor"]["value"]``.
 
     ``points`` is only the starting position. The browser owns the points until
     ``rev`` changes, so a slow rerun can never overwrite a newer edit.
     """
-    result = _editor(
+    _editor(
         key="target_editor",
         data={
             "rev": rev,
             "points": [[p["x"], p["y"]] for p in points],
             "tf": transform,
             "photo": photo,
+            "save_as": save_as,
             "min_score": min_score,
             "max": max_points,
             "labels": labels,
@@ -57,17 +77,44 @@ def target_editor(
         default={"value": None},
         on_value_change=_ignore,
     )
-    value = result.value
-    return value if value and value.get("rev") == rev else None
 
 
-def browser_store(*, key: str, text: Optional[str]) -> Any:
-    """Read ``key`` once from localStorage; write ``text`` whenever it changes."""
+def browser_store(data: Dict[str, Any]) -> Any:
+    """Read this browser's history when ``data["ask"]`` is set, else keep it up to date."""
     return _store(
         key="browser_store",
-        data={"key": key, "text": text},
-        default={"loaded": None, "failed": False},
+        data=data,
+        default={"failed": False},
         on_loaded_change=_ignore,
         on_failed_change=_ignore,
         height=1,
+    )
+
+
+def photo_picker(*, turn: str, skipped: List[str], labels: Dict[str, str]) -> Optional[Dict[str, Any]]:
+    """The next photo to check, once for each ``turn``."""
+    return _picker(
+        key="photo_picker", data={"turn": turn, "skipped": skipped, "labels": labels}, on_photo_change=_ignore
+    ).photo
+
+
+def ends_list(*, days: List[Dict[str, Any]], picked: Optional[str]) -> Optional[Dict[str, Any]]:
+    return _ends(
+        key="ends_list", data={"days": days, "picked": picked}, default={"picked": None}, on_picked_change=_ignore
+    ).picked
+
+
+def end_photo(
+    *, end_id: str, points: List[Dict[str, float]], view: List[float], rings: str, labels: Dict[str, str]
+) -> None:
+    _photo(
+        key="end_photo",
+        data={"id": end_id, "points": [[p["x"], p["y"]] for p in points], "view": view, "rings": rings, "labels": labels},
+    )
+
+
+def backup_buttons(*, key: str, count: int, labels: Dict[str, str]) -> Any:
+    return _backup(
+        key="backup", data={"key": key, "count": count, "labels": labels},
+        on_saved_change=_ignore, on_restored_change=_ignore,
     )

@@ -1,0 +1,5 @@
+.shot { max-width: 640px; margin: 0 auto; font-family: var(--st-font); }
+.shot svg { display: block; width: 100%; aspect-ratio: 1; border-radius: 6px; background: #E6EAED; }
+.shot button { width: 100%; min-height: 46px; margin-top: 8px; border: 1px solid var(--st-border-color); border-radius: 6px; background: var(--st-background-color); color: var(--st-text-color); font: inherit; font-size: 15px; cursor: pointer; }
+.shot button:focus-visible { outline: 3px solid var(--st-primary-color); outline-offset: 1px; }
+.shot button[hidden] { display: none; }
