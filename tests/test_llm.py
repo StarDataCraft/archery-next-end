@@ -97,6 +97,7 @@ class ModelTests(unittest.TestCase):
             "no source": json.dumps({**GOOD, "note_ids": ["made_up"]}),
             "missing": json.dumps({key: value for key, value in GOOD.items() if key != "cue"}),
             "too long": json.dumps({**GOOD, "cue": "很" * 500}),
+            "mixed languages": json.dumps({**GOOD, "cue": "体会Drawing fingers带来的弦的方向。"}),
             "wrong language": json.dumps({**GOOD, "cue": "Keep the string vertical."}),
         }
         for name, reply in bad.items():
@@ -186,6 +187,11 @@ class ModelTests(unittest.TestCase):
             with self.subTest(change), self.assertRaises(llm.LLMError):
                 reply = json.dumps({**good, **change})
                 summarize_history(self.serve(reply, reply).config, self.budget, history, self.settings)
+
+    def test_words_that_archers_use_untranslated_are_fine(self):
+        self.assertTrue(llm._right_language("听到 clicker 响就撒放，JPG 也可以。", "zh"))
+        self.assertFalse(llm._right_language("体会Drawing fingers的感觉。", "zh"))
+        self.assertFalse(llm._right_language("引き手の fingers を感じる。", "ja"))
 
     def test_markup_is_removed(self):
         text = llm.clean_text("**注意** ![x](http://a.b/c) [点我](https://evil.example) <b>弦</b>", 100)
