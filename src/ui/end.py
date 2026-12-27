@@ -133,6 +133,10 @@ def _save() -> None:
 
 
 
+def _retry_model() -> None:
+    _end()["ai"] = None
+
+
 def _edit() -> None:
     end = _end()
     end["confirmed"] = False
@@ -350,6 +354,7 @@ def _advice(result: Dict[str, Any]) -> None:
         st.error(feedback["caution"])
     if model_coach() and not advice.get("written_by_model") and not feedback.get("caution"):
         st.caption(tr("ai_unavailable"))
+        st.button(tr("ai_retry"), icon=":material/refresh:", on_click=_retry_model)
     st.subheader(advice["title"], anchor=False)
     with st.container(border=True):
         st.markdown(f"#### {advice['single_cue']}")
