@@ -36,6 +36,7 @@ def make_log_entry(
     questions: Iterable[Dict[str, Any]] = (),
     view: Iterable[float] = (0.0, 0.0, 1.0),
     saved: Optional[datetime] = None,
+    updated: Optional[datetime] = None,
 ) -> Dict[str, Any]:
     """Everything the archer may want to read again; the photo stays in the browser."""
     scoring, metrics = result["scoring"], result["metrics"]
@@ -46,6 +47,7 @@ def make_log_entry(
         "id": entry_id,
         "ts": now.isoformat(timespec="seconds"),
         "saved": (saved or now).isoformat(timespec="seconds"),
+        "updated": (updated or saved or now).isoformat(timespec="seconds"),
         "distance_m": int(distance_m),
         "target_face": target_face,
         "bow": bow,
@@ -77,6 +79,13 @@ def make_log_entry(
 
 def _words(value: Any, limit: int = 300) -> str:
     return value[:limit] if isinstance(value, str) else ""
+
+
+def _stamp(value: Any) -> Optional[str]:
+    try:
+        return datetime.fromisoformat(str(value)).isoformat(timespec="seconds")
+    except ValueError:
+        return None
 
 
 def _question(raw: Dict[str, Any]) -> Dict[str, Any]:
@@ -119,10 +128,7 @@ def _clean_entry(raw: Any) -> Optional[Dict[str, Any]]:
         return None
     if distance is None:
         return None
-    try:
-        saved = datetime.fromisoformat(str(raw.get("saved"))).isoformat(timespec="seconds")
-    except ValueError:
-        saved = stamp.isoformat(timespec="seconds")
+    saved = _stamp(raw.get("saved")) or stamp.isoformat(timespec="seconds")
 
     face_key = raw.get("target_face")
     face = get_face(face_key if isinstance(face_key, str) else DEFAULT_FACE)
@@ -168,6 +174,7 @@ def _clean_entry(raw: Any) -> Optional[Dict[str, Any]]:
         "id": entry_id,
         "ts": stamp.isoformat(timespec="seconds"),
         "saved": saved,
+        "updated": _stamp(raw.get("updated")) or saved,
         "distance_m": int(distance),
         "target_face": face.key,
         **({"bow": raw["bow"]} if raw.get("bow") in ("recurve", "compound", "barebow") else {}),

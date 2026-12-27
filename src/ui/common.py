@@ -4,6 +4,7 @@ from typing import Any, Callable, Dict, Iterable, Sequence
 
 import streamlit as st
 
+from .. import cloud as cloud_storage
 from .. import llm
 from ..i18n import t
 from ..target_face import RING_FILL, get_face
@@ -51,6 +52,20 @@ def model_coach() -> tuple[llm.LLMConfig, llm.DailyBudget] | None:
     """The language model, when the owner configured one and it is switched on."""
     config = model_config()
     return (config, _budget()) if config and settings()["coach_mode"] == "ai" else None
+
+
+@st.cache_resource(on_release=lambda storage: storage.close())
+def _cloud(config: cloud_storage.CloudConfig) -> cloud_storage.Cloud:
+    return cloud_storage.Cloud(config)
+
+
+def cloud() -> cloud_storage.Cloud | None:
+    """Accounts and permanent storage, when the owner connected a database."""
+    try:
+        config = cloud_storage.load_config({"database": dict(st.secrets.get("database") or {})})
+    except Exception:  # no secrets file, or a malformed one
+        return None
+    return _cloud(config) if config else None
 
 
 def may_call_model() -> bool:
@@ -127,6 +142,12 @@ def pin_move(sight: Dict[str, float]) -> str:
 
 def backup_reminder() -> None:
     """Browsers may delete stored data, so many new ends call for a backup."""
+    if st.session_state["account"]:
+        return
+    if cloud():
+        if st.session_state["log"]:
+            st.info(tr("account_hint"), icon=":material/cloud_upload:")
+        return
     log, last = st.session_state["log"], st.session_state["last_backup"] or {}
     known = last.get("count")
     fresh = len(log) - (known if isinstance(known, int) else 0)

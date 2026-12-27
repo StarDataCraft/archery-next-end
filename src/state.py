@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from copy import deepcopy
 from datetime import datetime, timezone
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Optional, Sequence
 from zoneinfo import ZoneInfo
 
 import streamlit as st
@@ -111,7 +111,11 @@ def init_state() -> None:
     # the current lists is what it still has to write.
     for name, value in {
         "log": [], "reviews": [], "stored_log": {}, "stored_reviews": {}, "skipped": [], "draft": None,
-        "last_backup": None, "hydrated": False, "ask_token": new_id(),
+        "last_backup": None, "hydrated": False, "ask_token": new_id(), "photo_outbox": {}, "thumbs": {},
+        # The account; see sync.py. ``owner`` is whose ends this browser holds.
+        "account": None, "login": "", "owner": None, "waiting_login": False, "account_notice": None,
+        "cloud_known": {"log": {}, "reviews": {}}, "cloud_photos": set(), "cloud_settings": None,
+        "cloud_problem": None, "cloud_retry": 0.0, "photos_missing": set(), "wipe": None, "new_recovery": None,
     }.items():
         if name not in state:
             state[name] = value
@@ -140,7 +144,7 @@ def _draft() -> Optional[Dict[str, Any]]:
     return {name: end[name] for name in DRAFT_FIELDS}
 
 
-def store_data() -> Dict[str, Any]:
+def store_data(send_photos: Sequence[str] = ()) -> Dict[str, Any]:
     """What the browser has to keep. It is asked for its old data first."""
     state = st.session_state
     if not state["hydrated"]:
@@ -157,6 +161,10 @@ def store_data() -> Dict[str, Any]:
         "deleted_reviews": deleted_reviews,
         "skipped": state["skipped"],
         "draft": _draft(),
+        "login": state["login"],
+        "owner": state["owner"],
+        "wipe": state["wipe"],
+        "send_photos": list(send_photos),
     }
 
 
@@ -181,6 +189,8 @@ def hydrate(found: Dict[str, Any]) -> None:
     kept = found.get("reviews") if isinstance(found.get("reviews"), list) else []
     state["stored_reviews"] = {item["id"]: item for item in kept if isinstance(item, dict) and item.get("id")}
     state["reviews"] = clean_reviews(kept)
+    state["login"] = str(found.get("login") or "")[:200]
+    state["owner"] = found["owner"] if isinstance(found.get("owner"), str) else None
     state["last_backup"] = found.get("backup") if isinstance(found.get("backup"), dict) else None
     draft = found.get("draft") if isinstance(found.get("draft"), dict) else None
     if draft and draft.get("source") == "manual" and not state["end"]["points"]:

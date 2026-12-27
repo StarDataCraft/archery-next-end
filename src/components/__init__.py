@@ -87,6 +87,7 @@ def browser_store(data: Dict[str, Any]) -> Any:
         default={"failed": False},
         on_loaded_change=_ignore,
         on_failed_change=_ignore,
+        on_photos_change=_ignore,
         height=1,
     )
 
@@ -105,16 +106,19 @@ def ends_list(*, days: List[Dict[str, Any]], picked: Optional[str]) -> Optional[
 
 
 def end_photo(
-    *, end_id: str, points: List[Dict[str, float]], view: List[float], rings: str, labels: Dict[str, str]
+    *, end_id: str, points: List[Dict[str, float]], view: List[float], rings: str, labels: Dict[str, str],
+    photo: Optional[str] = None,
 ) -> None:
+    """``photo`` is shown when this browser has no copy of its own."""
     _photo(
         key="end_photo",
-        data={"id": end_id, "points": [[p["x"], p["y"]] for p in points], "view": view, "rings": rings, "labels": labels},
+        data={"id": end_id, "points": [[p["x"], p["y"]] for p in points], "view": view, "rings": rings, "labels": labels,
+              "photo": photo},
     )
 
 
-def backup_buttons(*, key: str, count: int, labels: Dict[str, str]) -> Any:
+def backup_buttons(*, key: str, count: int, labels: Dict[str, str], only_restore: bool = False) -> Any:
     return _backup(
-        key="backup", data={"key": key, "count": count, "labels": labels},
+        key="backup", data={"key": key, "count": count, "labels": labels, "only_restore": only_restore},
         on_saved_change=_ignore, on_restored_change=_ignore,
     )

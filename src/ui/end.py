@@ -19,6 +19,7 @@ from ..photo import MAX_ARROWS, PhotoError, analyze_photo, clean_points, decode_
 from ..scoring import score_end
 from ..state import NUMBER_LIMITS, SELF_REPORTS, local_now, parse_time, resume, start_new_end
 from ..storage import make_log_entry, new_id, seen_cues, upsert
+from ..sync import keep_photo
 from ..target_face import TARGET_FACES, face_svg, get_face
 from .common import (
     backup_reminder,
@@ -123,6 +124,7 @@ def _log_end(end: Dict[str, Any], result: Dict[str, Any]) -> None:
         questions=end["questions"],
         view=end["transform"],
         saved=parse_time(end["saved"]),
+        updated=local_now(),
     )
     st.session_state["log"] = upsert(st.session_state["log"], entry)
 
@@ -142,11 +144,12 @@ def _consult_model(end: Dict[str, Any], result: Dict[str, Any]) -> None:
             written = tailored_advice(
                 *model, result, settings(), self_report=end["self_report"], archer_note=end["archer_note"]
             )
+            # Keep it at once: a rerun may interrupt the script at the next Streamlit call.
+            end["ai"] = {"key": key, "written": written}
+            _log_end(end, _result(end))
         except LLMError as exc:
             logger.warning("Model advice unavailable: %s", exc)
-    end["ai"] = {"key": key, "written": written}
-    if written:
-        _log_end(end, _result(end))
+            end["ai"] = {"key": key, "written": None}
     st.rerun()
 
 
@@ -158,6 +161,7 @@ def _save() -> None:
     now = local_now().isoformat(timespec="seconds")
     end.update(confirmed=True, ts=end["ts"] or now, saved=end["saved"] or now)
     _log_end(end, _result(end))
+    keep_photo(end["id"], end["photo"])
 
 
 def _save_and_next() -> None:
@@ -509,12 +513,12 @@ def _questions(end: Dict[str, Any], result: Dict[str, Any]) -> None:
                     *model, result, settings(), self_report=_report(end), question=question,
                     history=end["questions"],
                 )
+                end["questions"].append({"question": question.strip(), **answer})
+                _log_end(end, result)
             except LLMError as exc:
                 logger.warning("Question not answered: %s", exc)
                 st.error(tr("ask_failed"))
                 return
-        end["questions"].append({"question": question.strip(), **answer})
-        _log_end(end, result)
         st.rerun()
 
 

@@ -2,7 +2,7 @@
 export default function ({ parentElement, data }) {
   const root = parentElement.querySelector(".shot"), svg = root.querySelector("svg"), button = root.querySelector("button");
   const turn = root.__turn = {};
-  let photo = null, showPhoto = true;
+  let photo = data.photo, showPhoto = true;
   const [dx, dy, scale] = data.view;
   const draw = () => {
     const back = photo && showPhoto

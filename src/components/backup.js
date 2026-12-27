@@ -48,6 +48,7 @@ export default function ({ parentElement, data, setTriggerValue }) {
   const button = root.querySelector("button"), input = root.querySelector("input"), status = root.querySelector("p");
   button.textContent = L.backup;
   button.disabled = !data.count;
+  button.hidden = data.only_restore;
   root.querySelector("span").textContent = L.restore;
   button.onclick = async () => {
     status.textContent = L.working;
