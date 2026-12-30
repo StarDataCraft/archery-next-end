@@ -13,7 +13,7 @@ from ..evidence import entry_points
 from ..insights import describe
 from ..sessions import KINDS, Session, analyze_session, counts, score_sheet
 from ..state import local_now
-from ..storage import rename_session
+from ..storage import rename_session, without_ends
 from ..target_face import RING_FILL, face_svg, get_face
 from .common import FONT, names, pin_move, plain, settings, tr
 from .parts import conditions_name, found, in_pain, practice, reviews
@@ -27,21 +27,36 @@ def title(session: Session) -> str:
     return f"{session.date}  {session.name or tr(f'kind_{session.kind}')}"
 
 
-def _rename(ids: list[str], place: str) -> None:
+def _rename(ids: list[str], key: str) -> None:
     state = st.session_state
-    kind = state.get(f"kind_{place}_{ids[0]}") or "practice"
-    state["log"] = rename_session(state["log"], ids, kind, state.get(f"name_{place}_{ids[0]}") or "", local_now())
+    kind = state.get(f"kind_{key}") or "practice"
+    state["log"] = rename_session(state["log"], ids, kind, state.get(f"name_{key}") or "", local_now())
 
 
-def _edit(session: Session, place: str) -> None:
+def _delete(ids: list[str]) -> None:
+    state = st.session_state
+    state["log"], state["reviews"] = without_ends(state["log"], state["reviews"], ids, ids)
+    state["open_session"] = None
+
+
+def _delete_button(session: Session, place: str) -> None:
     ids = [entry["id"] for entry in session.ends]
+    with st.popover(tr("session_delete"), type="tertiary"):
+        st.markdown(tr("session_delete_sure", count=len(ids)))
+        st.button(tr("delete_yes"), key=f"delete_{place}", on_click=_delete, args=(ids,))
+
+
+def edit(ids: list[str], kind: str, name: str, place: str) -> None:
+    """Change what these ends were part of."""
+    # With the current values in the key, the fields never show what was typed before another change.
+    key = f"{place}_{ids[0]}_{kind}_{name}"
     with st.popover(tr("session_edit"), icon=":material/edit:"):
-        with st.form(f"rename_{place}_{ids[0]}", border=False):
-            st.segmented_control(tr("kind"), KINDS, default=session.kind, key=f"kind_{place}_{ids[0]}", width="stretch",
+        with st.form(f"rename_{key}", border=False):
+            st.segmented_control(tr("kind"), KINDS, default=kind, key=f"kind_{key}", width="stretch",
                                  format_func=names(KINDS, lambda key: tr(f"kind_{key}")))
-            st.text_input(tr("event_name"), value=session.name, key=f"name_{place}_{ids[0]}", max_chars=60,
+            st.text_input(tr("event_name"), value=name, key=f"name_{key}", max_chars=60,
                           placeholder=tr("event_name_example"))
-            st.form_submit_button(tr("session_edit_save"), on_click=_rename, args=(ids, place), width="stretch")
+            st.form_submit_button(tr("session_edit_save"), on_click=_rename, args=(ids, key), width="stretch")
 
 
 def _sheet(session: Session) -> None:
@@ -146,7 +161,7 @@ def report(session: Session, place: str) -> None:
         if finding.state != "too_few":
             headline, detail = describe(finding, lang)
             st.markdown(f"**{headline}**  \n{detail}")
-    _edit(session, place)
+    edit([entry["id"] for entry in session.ends], session.kind, session.name, place)
 
     st.subheader(tr("sheet_title"), anchor=False)
     _sheet(session)
@@ -169,6 +184,7 @@ def report(session: Session, place: str) -> None:
 
     if in_pain(session.ends):
         st.error(tr("pain_pause"))
-        return
-    practice(history)
-    reviews(history, f"{plain(title(session))}  \n{about}", f"session_{place}", session)
+    else:
+        practice(history)
+        reviews(history, f"{plain(title(session))}  \n{about}", f"session_{place}", session)
+    _delete_button(session, place)

@@ -1,7 +1,7 @@
 .batch { font-family: var(--st-font); color: var(--st-text-color); }
 .batch h4 { margin: 18px 0 8px; font-size: 16px; font-weight: 600; }
 .batch h4:first-child { margin-top: 0; }
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px 10px; align-items: start; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 14px 10px; align-items: start; }
 .grid button { display: block; min-width: 0; padding: 0; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .grid button:focus-visible { outline: 3px solid var(--st-primary-color); outline-offset: 2px; }
 .shot svg { display: block; width: 100%; aspect-ratio: 1; border-radius: 6px; background: #E6EAED; }

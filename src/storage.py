@@ -6,7 +6,7 @@ import io
 import math
 import uuid
 from datetime import datetime
-from typing import Any, Dict, Iterable, List, Optional, Tuple
+from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
 from .evidence import entry_points
 from .target_face import CANON_SIZE, DEFAULT_FACE, get_face
@@ -272,6 +272,26 @@ def rename_session(
          "updated": now.isoformat(timespec="seconds")} if entry["id"] in chosen else entry
         for entry in log
     ]
+
+
+def without_ends(
+    log: List[Dict[str, Any]], reviews: List[Dict[str, Any]], ids: Iterable[str], session: Sequence[str]
+) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
+    """Delete ends of one session, given by all its ids.
+
+    A summary hangs on one end of its session. It moves to another end that
+    stays, and goes when the whole session goes.
+    """
+    gone = set(ids)
+    rest = [item for item in session if item not in gone]
+    kept = []
+    for review in reviews:
+        if review.get("session") in gone:
+            if not rest:
+                continue
+            review = {**review, "session": rest[0]}
+        kept.append(review)
+    return [entry for entry in log if entry["id"] not in gone], kept
 
 
 def upsert(log: List[Dict[str, Any]], entry: Dict[str, Any]) -> List[Dict[str, Any]]:

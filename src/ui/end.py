@@ -320,6 +320,7 @@ def load_photo(end: Dict[str, Any], sent: Dict[str, Any]) -> None:
     waiting = [str(token) for token in sent.get("tokens") or []]
     end.update(
         id=sent["id"], rev=new_id(), token=str(sent.get("token")), left=len(waiting), left_tokens=waiting,
+        dated=sent.get("dated") is not False,
         notice=str(sent.get("message") or ""), error=None,
         ts=(taken if taken and taken <= now else now).isoformat(timespec="seconds"),
     )
@@ -433,7 +434,9 @@ def _choose_source(end: Dict[str, Any]) -> None:
     if not sent:
         return
     load_photo(end, sent)
-    if whole or end["left"] or sent.get("many") is True:  # after a refresh the photos know it: the others are read first, then all are shown together
+    # After a refresh the photos know that they belong together. The others are
+    # read first, then all are shown side by side.
+    if whole or end["left"] or sent.get("many") is True:
         st.session_state["batch"] = {"ends": [] if end["error"] else [end], "arrows": settings()["arrows"],
                                      "left": end["left"], "turn": new_id(), "failed": int(bool(end["error"])),
                                      "notice": end["notice"]}
@@ -443,12 +446,12 @@ def _choose_source(end: Dict[str, Any]) -> None:
     st.rerun()  # the picker makes room for the target
 
 
-def picker(turn: str, skipped: list[str], several: bool) -> Any:
+def picker(turn: str, skipped: list[str], several: bool, expecting: bool = False) -> Any:
     names_ = ("help", "choose", "camera", "preparing", "analyzing", "repeated", "unreadable", "full", "failed")
     labels = {name: tr(f"pick_{name}") for name in names_}
     if several:
         labels.update(help=tr("pick_help_batch"), choose=tr("pick_choose_batch"))
-    return photo_picker(turn=turn, skipped=skipped, several=several, labels=labels)
+    return photo_picker(turn=turn, skipped=skipped, several=several, expecting=expecting, labels=labels)
 
 
 def _skip_buttons(end: Dict[str, Any]) -> None:
@@ -462,9 +465,9 @@ def _shot_at(end: Dict[str, Any]) -> None:
     when = _time(end)
     with st.popover(tr("shot_at", time=when.strftime("%Y-%m-%d %H:%M")), icon=":material/schedule:", width="stretch"):
         key = f"w_time_{end['id']}"
-        st.session_state[key] = when.replace(tzinfo=None, second=0)
-        st.datetime_input(tr("shot_at_label"), key=key, on_change=_set_time, max_value=local_now().replace(
-            tzinfo=None, second=0, microsecond=0), help=tr("shot_at_help"))
+        latest = local_now().replace(tzinfo=None, second=0, microsecond=0)
+        st.session_state[key] = min(when.replace(tzinfo=None, second=0, microsecond=0), latest)
+        st.datetime_input(tr("shot_at_label"), key=key, on_change=_set_time, max_value=latest, help=tr("shot_at_help"))
 
 
 def _record(end: Dict[str, Any]) -> None:
@@ -511,8 +514,8 @@ def _record(end: Dict[str, Any]) -> None:
     if end["photo"]:
         _shot_at(end)
     blocked = missing > 0 and not end["rest_missed"]
-    st.button(tr("save_end" if not several else "save_checked_next" if waiting else "save_checked"), type="primary", width="stretch", disabled=blocked,
-              on_click=_save_checked if several else _save)
+    label = "save_end" if not several else "save_checked_next" if waiting else "save_checked"
+    st.button(tr(label), type="primary", width="stretch", disabled=blocked, on_click=_save_checked if several else _save)
     if end["photo"]:
         _skip_buttons(end)
     if end["debug"]:

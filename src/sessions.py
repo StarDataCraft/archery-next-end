@@ -229,7 +229,7 @@ def _usual(session: Session, before: Sequence[Session]) -> Finding:
     if len(level) < MIN_USUAL or len(session.ends) < MIN_USUAL_ENDS:
         return Finding("usual", "too_few", {"sessions": len(level)})
     mean, margin = float(level.mean()), _t95(len(level) - 1) * float(level.std(ddof=1)) * math.sqrt(1 + 1 / len(level))
-    values = {"sessions": len(level), "mean": mean, "low": mean - margin, "high": min(10.0, mean + margin), "average": session.average}
+    values = {"sessions": len(level), "mean": mean, "low": max(0.0, mean - margin), "high": min(10.0, mean + margin), "average": session.average}
     if abs(session.average - mean) <= max(margin, 0.05):
         return Finding("usual", "unclear", values)
     return Finding("usual", "above" if session.average > mean else "below", values)

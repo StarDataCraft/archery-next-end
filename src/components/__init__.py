@@ -95,11 +95,16 @@ def browser_store(data: Dict[str, Any]) -> Any:
     )
 
 
-def photo_picker(*, turn: str, skipped: List[str], several: bool, labels: Dict[str, str]) -> Optional[Dict[str, Any]]:
-    """The next photo to check, once for each ``turn``."""
+def photo_picker(
+    *, turn: str, skipped: List[str], several: bool, expecting: bool, labels: Dict[str, str]
+) -> Optional[Dict[str, Any]]:
+    """The next photo to check, once for each ``turn``.
+
+    While ``expecting`` more photos it answers ``{"none": True}`` when there are none.
+    """
     return _picker(
-        key="photo_picker", data={"turn": turn, "skipped": skipped, "several": several, "labels": labels},
-        on_photo_change=_ignore
+        key="photo_picker", data={"turn": turn, "skipped": skipped, "several": several, "expecting": expecting, "labels": labels},
+        on_photo_change=_ignore,
     ).photo
 
 
