@@ -57,7 +57,7 @@ function createPicker(root) {
     const [item] = list;
     picker.send("photo", {
       id: item.id, token: item.token, taken: item.taken, left: list.length - 1,
-      tokens: list.slice(1).map((other) => other.token), data: await toDataUrl(jpeg(item.bytes)), message,
+      tokens: list.slice(1).map((other) => other.token), data: await toDataUrl(jpeg(item.bytes)), message, many: item.many === true,
     });
   }
 
@@ -75,6 +75,7 @@ function createPicker(root) {
         const item = {
           id, token: `${id}-${Date.now()}-${index}`, order: Date.now() + index,
           taken: dateTaken(original) ?? localTime(file.lastModified || Date.now()),
+          many: picker.data.several, // a whole session, also after a refresh
           bytes: await shrink(url, PHOTO_SIZE, PHOTO_QUALITY),
         };
         await withDb(["queue"], "readwrite", (s) => { s.queue.put(item, id); });
@@ -101,6 +102,8 @@ function createPicker(root) {
     picker.send = send;
     root.querySelector(".help").textContent = data.labels.help;
     root.querySelectorAll(".buttons span").forEach((span, i) => { span.textContent = [data.labels.choose, data.labels.camera][i]; });
+    inputs[0].multiple = data.several;
+    inputs[1].parentElement.hidden = data.several;
     if (picker.turn !== data.turn) { // a new end: continue with the photos that wait
       picker.turn = data.turn;
       handNext().catch(() => { busy(false); });

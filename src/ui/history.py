@@ -12,37 +12,25 @@ import pandas as pd
 import streamlit as st
 
 from .. import periods
-from ..advisor import pages, summarize_history
-from ..analysis import sight_correction
+from ..advisor import pages
 from ..cloud import Cloud, CloudError
 from ..coach import BOOK_CARDS
 from ..components import backup_buttons, end_photo, ends_list
 from ..evidence import entry_points
 from ..insights import analyze_history, analyze_period, by_conditions, conditions, describe, group_days, summary
-from ..llm import LLMError
+from ..sessions import match_gap, split_sessions
 from ..state import STORE_KEY, clean_settings, local_now, parse_time
-from ..storage import clean_log, clean_reviews, export_log_csv, merge_logs, new_id
+from ..storage import clean_log, clean_reviews, export_log_csv, merge_logs
 from ..target_face import face_svg, get_face, rings_svg
-from . import common
-from .common import backup_reminder, face_name, may_call_model, model_coach, names, pin_move, scorecard, settings, tr
+from . import common, session
+from .common import backup_reminder, names, scorecard, settings, tr
+from .parts import conditions_name, found, in_pain, practice, reviews, time_of
 
 logger = logging.getLogger(__name__)
 VIEWS = ("trends", "ends", "backup")
 ENDS_SHOWN = 30
 MAX_PERIODS = 12
 LINE = "#0B6A9E"
-
-
-def _conditions_name(key: tuple[int, str, str]) -> str:
-    text = tr("history_face", distance=key[0], face=face_name(key[1]))
-    bows = {conditions(entry)[2] for entry in st.session_state["log"]}
-    if len(bows) > 1:
-        text += (", " if settings()["language"] == "en" else "、") + tr(f"bow_{key[2]}")
-    return text
-
-
-def _time(entry: Dict[str, Any]) -> str:
-    return parse_time(entry["ts"]).strftime("%Y-%m-%d %H:%M")
 
 
 def _cue_title(card: str) -> str:
@@ -61,7 +49,7 @@ def _chart(entries: List[Dict[str, Any]]) -> None:
         {
             "x": day.date[5:] if by_day else str(index + 1),
             "average": entry["scoring"]["avg"],
-            "time": _time(entry),
+            "time": time_of(entry),
             "scores": " ".join(entry["scoring"]["labels"]),
         }
         for day in days for index, entry in enumerate(day.ends)
@@ -86,116 +74,13 @@ def _chart(entries: List[Dict[str, Any]]) -> None:
         st.caption(tr("chart_note"))
 
 
-def _found(history: Dict[str, Any]) -> None:
-    lang = settings()["language"]
-    findings = list(history["findings"].values())
-    for finding in findings:
-        if finding.found:
-            title, detail = describe(finding, lang)
-            st.markdown(f"**{title}**  \n{detail}")
-            if finding.key == "bias" and finding.state == "found":
-                _sight(finding.values["found"], history["entries"][-1])
-    if not any(finding.found for finding in findings):
-        st.markdown(tr("ins_nothing"))
-    joiner = ", " if lang == "en" else "、"
-    for state, text in (("unclear", "ins_not_seen"), ("too_few", "ins_too_few")):
-        rest = [tr(f"ins_{finding.key}_name") for finding in findings if finding.state == state]
-        if rest:
-            st.caption(tr(text, names=joiner.join(rest)))
-    if history["findings"]["progress"].state == "too_few":
-        st.caption(tr("ins_progress_need"))
-
-
-def _sight(found: Dict[str, float], entry: Dict[str, Any]) -> None:
-    distance, face_key, bow = conditions(entry)
-    if bow == "barebow":
-        return
-    px = get_face(face_key).cm_per_px
-    offset = {"offset": {"dx": found.get("x", 0.0) / px, "dy": -found.get("y", 0.0) / px}}
-    move = pin_move(sight_correction(offset, face_key, distance, settings()["sight_cm"]))
-    if move:
-        st.markdown(tr("ins_sight", move=move, sight_cm=settings()["sight_cm"]))
-
-
-def _practice(history: Dict[str, Any]) -> None:
-    """One card from the book that fits the tendencies."""
-    lang = settings()["language"]
-    card = BOOK_CARDS[history["topics"][0]]
-
-    def text(name: str) -> str:
-        return card[name].get(lang) or card[name]["en"]
-
-    st.subheader(tr("practice_title"), anchor=False)
-    with st.container(border=True):
-        st.markdown(f"**{text('title')}**  \n{text('cue')}")
-        st.markdown(f"{text('drill_name')}  \n{text('drill_how')}")
-        st.caption(f"{tr('coach_source')}: {tr('coach_pdf_pages')} {card['pages']}")
-
-
-def _in_pain(entries: List[Dict[str, Any]]) -> bool:
-    """Pain on the latest day: no drills until that is sorted out."""
-    return any(entry.get("self_report") == "fatigue_or_pain" for entry in group_days(entries)[-1].ends)
-
-
-def _write_review(history: Dict[str, Any], about: str) -> None:
-    model = model_coach()
-    with st.spinner(tr("ai_thinking")):
-        try:
-            if not may_call_model():
-                raise LLMError("visit limit reached")
-            answer = summarize_history(*model, history, settings())
-            review = {"id": new_id(), "ts": local_now().isoformat(timespec="seconds"), "about": about, **answer}
-            st.session_state["reviews"] = clean_reviews([*st.session_state["reviews"], review])
-        except LLMError as exc:
-            logger.warning("Summary not written: %s", exc)
-            st.error(tr("review_failed"))
-            return
-    st.rerun()
-
-
-def _delete_review(review_id: str) -> None:
-    st.session_state["reviews"] = [item for item in st.session_state["reviews"] if item["id"] != review_id]
-
-
-def _review(review: Dict[str, Any]) -> None:
-    st.caption(f"{_time(review)}  \n{review['about']}")
-    st.markdown(f"#### {review['title']}")
-    st.markdown(review["summary"])
-    st.markdown(f"**{tr('review_cue')}**  \n{review['cue']}")
-    st.markdown(f"**{tr('review_plan')}**\n\n" + "\n".join(f"{i}. {step}" for i, step in enumerate(review["plan"], 1)))
-    st.markdown(f"**{tr('review_check')}**  \n{review['check']}")
-    if review["pages"]:
-        st.caption(f"{tr('coach_pdf_pages')}: {review['pages']}")
-    st.button(tr("review_delete"), key=f"del_{review['id']}", type="tertiary", on_click=_delete_review,
-              args=(review["id"],))
-
-
-def _reviews(history: Dict[str, Any], about: str) -> None:
-    reviews, model = st.session_state["reviews"], model_coach()
-    if not model and not reviews:
-        return
-    st.subheader(tr("review_title"), anchor=False)
-    if model and st.button(tr("review_write"), icon=":material/edit_note:", width="stretch"):
-        _write_review(history, about)
-    if model:
-        st.caption(tr("review_note", provider=model[0].provider))
-    if reviews:
-        with st.container(border=True):
-            _review(reviews[-1])
-    if len(reviews) > 1:
-        with st.expander(tr("review_older", count=len(reviews) - 1)):
-            for item in reversed(reviews[:-1]):
-                _review(item)
-                st.divider()
-
-
 def _trends(log: List[Dict[str, Any]]) -> None:
     keys = list(dict.fromkeys(conditions(entry) for entry in reversed(log)))
     chosen = keys[0]
     if len(keys) > 1:
-        chosen = st.selectbox(tr("history_filter"), options=keys, format_func=names(keys, _conditions_name))
+        chosen = st.selectbox(tr("history_filter"), options=keys, format_func=names(keys, conditions_name))
     else:
-        st.caption(_conditions_name(chosen))
+        st.caption(conditions_name(chosen))
     entries = [entry for entry in log if conditions(entry) == chosen]
     units = ("recent", *periods.UNITS)
     unit = st.segmented_control(
@@ -221,13 +106,13 @@ def _trends(log: List[Dict[str, Any]]) -> None:
     _numbers(used, before, label, before_label)
 
     st.subheader(tr("trends_title" if unit == "recent" else "trends_title_period"), anchor=False)
-    _found(history)
-    if latest and _in_pain(used):
+    found(history)
+    if latest and in_pain(used):
         st.error(tr("pain_pause"))
     else:
         if latest:
-            _practice(history)
-        _reviews(history, f"{_conditions_name(chosen)}  \n{label}")
+            practice(history)
+        reviews(history, f"{conditions_name(chosen)}  \n{label}")
 
     st.subheader(tr("charts_title"), anchor=False)
     if unit in {"week", "month", "year"}:
@@ -239,6 +124,7 @@ def _trends(log: List[Dict[str, Any]]) -> None:
         centre = (sum(p[0] for p in points) / len(points), sum(p[1] for p in points) / len(points))
         st.image(face_svg(get_face(chosen[1]), [], faint=points, group_centre=centre), width="stretch")
         st.caption(tr("all_arrows_note"))
+    _gap(entries)
     _cues(history)
     if len(keys) > 1:
         _compare(log)
@@ -296,6 +182,15 @@ def _by_period(parts: List[Any], unit: str, chosen: Any) -> None:
     st.altair_chart(bars.properties(height=140), width="stretch")
 
 
+def _gap(entries: List[Dict[str, Any]]) -> None:
+    """Matches next to practices, once there is at least one match."""
+    gap = match_gap(split_sessions(entries))
+    if not gap.values["matches"]:
+        return
+    title, detail = describe(gap, settings()["language"])
+    st.markdown(f"**{title}**  \n{detail}")
+
+
 def _cues(history: Dict[str, Any]) -> None:
     if not history["cues"]:
         return
@@ -312,7 +207,7 @@ def _compare(log: List[Dict[str, Any]]) -> None:
     if len(rows) < 2:
         return
     st.markdown(f"**{tr('compare_title')}**\n\n" + "\n".join(
-        "- " + tr("compare_line", conditions=_conditions_name(row["conditions"]), ends=row["ends"],
+        "- " + tr("compare_line", conditions=conditions_name(row["conditions"]), ends=row["ends"],
                   average=f"{row['average']:.2f}", spread=f"{row['radius_cm']:.1f}", per_10m=f"{row['radius_per_10m']:.1f}")
         for row in rows
     ))
@@ -333,8 +228,8 @@ def _close() -> None:
 
 def _detail(entry: Dict[str, Any]) -> None:
     st.button(tr("back_to_list"), icon=":material/arrow_back:", on_click=_close)
-    st.subheader(_time(entry), anchor=False)
-    st.caption(_conditions_name(conditions(entry)))
+    st.subheader(time_of(entry), anchor=False)
+    st.caption(conditions_name(conditions(entry)))
     scoring, advice = entry["scoring"], entry["advice"]
     scorecard(scoring["labels"], len(scoring["labels"]), scoring["total"], scoring["avg"])
     points = entry_points(entry)
@@ -417,38 +312,58 @@ def _thumbnail(entry: Dict[str, Any]) -> str:
     return "data:image/svg+xml;base64," + base64.b64encode(svg.encode("utf-8")).decode("ascii")
 
 
-def _ends(log: List[Dict[str, Any]]) -> None:
-    opened = next((entry for entry in log if entry["id"] == st.session_state.get("open_end")), None)
+def _sessions(log: List[Dict[str, Any]]) -> None:
+    """Every session with its ends. The heading opens the session, a row opens one end."""
+    state = st.session_state
+    opened = next((entry for entry in log if entry["id"] == state.get("open_end")), None)
     if opened:
         _detail(opened)
         return
-    shown = st.session_state.setdefault("ends_shown", ENDS_SHOWN)
-    several = len({conditions(entry) for entry in log}) > 1
-    days = []
-    _load_thumbs(log[-shown:])
-    for day in reversed(group_days(log[-shown:])):
-        arrows = sum(entry["arrows_per_end"] for entry in day.ends)
-        average = sum(entry["scoring"]["total"] for entry in day.ends) / max(1, arrows)
+    everything = split_sessions(log)
+    # Any end of the session finds it again, also after it got a new name or lost its first end.
+    chosen = next((item for item in everything if set(state.get("open_session") or ()) & {e["id"] for e in item.ends}), None)
+    if chosen:
+        st.button(tr("back_to_list"), icon=":material/arrow_back:", on_click=_close_session)
+        session.report(chosen, "history")
+        return
+    limit = state.setdefault("ends_shown", ENDS_SHOWN)
+    shown, count = [], 0
+    for item in reversed(everything):
+        if count >= limit:
+            break
+        shown.append(item)
+        count += len(item.ends)
+    several = len({item.key[1:4] for item in everything}) > 1
+    _load_thumbs([entry for item in shown for entry in item.ends])
+    groups = []
+    for item in shown:
         rows = []
-        for entry in reversed(day.ends):
-            more = [_time(entry)[11:]]
-            if several:
-                more.append(_conditions_name(conditions(entry)))
-            more.append(entry.get("note") or entry["advice"]["title"])
+        for entry in reversed(item.ends):
+            more = [time_of(entry)[11:], entry.get("note") or entry["advice"]["title"]]
             rows.append({
                 "id": entry["id"], "scores": " ".join(entry["scoring"]["labels"]), "total": str(entry["scoring"]["total"]),
                 "more": "  ".join(filter(None, more)), "face": _thumbnail(entry),
             })
-        days.append({
-            "title": day.date, "ends": rows, "summary": tr("day_summary", ends=len(day.ends), average=f"{average:.2f}")
+        groups.append({
+            "id": item.id, "title": session.title(item), "ends": rows, "open": tr("open_session"),
+            "about": conditions_name(item.key[1:4]) if several else "",
+            "summary": tr("session_line", total=item.total, best=10 * item.arrows, ends=len(item.ends), average=f"{item.average:.2f}"),
         })
-    picked = ends_list(days=days, picked=None)
-    if picked and picked.get("at") != st.session_state.get("picked_at"):  # each tap opens an end once
-        st.session_state.update(picked_at=picked.get("at"), open_end=picked.get("id"))
+    picked = ends_list(days=groups, picked=None)
+    if picked and picked.get("at") != state.get("picked_at"):  # each tap opens something once
+        state["picked_at"] = picked.get("at")
+        if picked.get("session"):
+            state["open_session"] = [e["id"] for item in shown if item.id == picked["session"] for e in item.ends]
+        else:
+            state["open_end"] = picked.get("id")
         st.rerun()
-    if len(log) > shown and st.button(tr("show_more"), width="stretch"):
-        st.session_state["ends_shown"] = shown + ENDS_SHOWN
+    if len(log) > count and st.button(tr("show_more"), width="stretch"):
+        state["ends_shown"] = limit + ENDS_SHOWN
         st.rerun()
+
+
+def _close_session() -> None:
+    st.session_state["open_session"] = None
 
 
 # ---- backup
@@ -531,4 +446,4 @@ def render() -> None:
         tr("tab_history"), VIEWS, default=VIEWS[0], format_func=names(VIEWS, lambda key: tr(f"view_{key}")),
         key="history_view", label_visibility="collapsed", width="stretch",
     ) or VIEWS[0]
-    {"trends": _trends, "ends": _ends, "backup": _backup}[view](log)
+    {"trends": _trends, "ends": _sessions, "backup": _backup}[view](log)

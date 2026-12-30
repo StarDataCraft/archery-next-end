@@ -37,6 +37,8 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     "sight_cm": DEFAULT_SIGHT_CM,
     "coach_mode": "ai",  # falls back to "book" when no model is configured
     "focus": [],
+    # What is being recorded. ``day`` is when it was chosen: a match does not go on next week.
+    "event": {"kind": "practice", "name": "", "day": ""},
 }
 _CHOICES = {
     "language": LANGUAGES,
@@ -90,7 +92,24 @@ def clean_settings(raw: Any) -> Dict[str, Any]:
                 settings[key] = type(DEFAULT_SETTINGS[key])(value)
         elif key == "focus" and isinstance(value, list):
             settings[key] = [item for item in value if isinstance(item, str) and item in FOCUS_CARDS]
+        elif key == "event" and isinstance(value, dict):
+            settings[key] = {
+                "kind": "match" if value.get("kind") == "match" else "practice",
+                **{name: value[name][:60] if isinstance(value.get(name), str) else "" for name in ("name", "day")},
+            }
     return settings
+
+
+def current_event() -> Dict[str, str]:
+    """Kind and name for the ends recorded now."""
+    event = st.session_state["settings"]["event"]
+    return event if event["day"] == local_now().date().isoformat() else deepcopy(DEFAULT_SETTINGS["event"])
+
+
+def set_event(kind: str, name: str) -> None:
+    st.session_state["settings"]["event"] = {
+        "kind": kind, "name": " ".join(name.split())[:60], "day": local_now().date().isoformat()
+    }
 
 
 def guess_language(locale: Optional[str]) -> str:
@@ -111,7 +130,7 @@ def init_state() -> None:
     # the current lists is what it still has to write.
     for name, value in {
         "log": [], "reviews": [], "stored_log": {}, "stored_reviews": {}, "skipped": [], "draft": None,
-        "last_backup": None, "hydrated": False, "ask_token": new_id(), "photo_outbox": {}, "thumbs": {},
+        "batch": None, "batch_saved": [], "last_backup": None, "hydrated": False, "ask_token": new_id(), "photo_outbox": {}, "thumbs": {},
         # The account; see sync.py. ``owner`` is whose ends this browser holds.
         "account": None, "login": "", "owner": None, "waiting_login": False, "account_notice": None,
         "cloud_known": {"log": {}, "reviews": {}}, "cloud_photos": set(), "cloud_settings": None,

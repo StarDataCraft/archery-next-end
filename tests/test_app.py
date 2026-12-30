@@ -1,13 +1,17 @@
 """Runs the real app without a browser, starting from a confirmed end."""
+import base64
 import unittest
+from datetime import datetime
 from pathlib import Path
 
+import cv2
 import numpy as np
 from streamlit.testing.v1 import AppTest
 
 from src.i18n import TEXT
+from src.state import blank_end
 from src.storage import clean_log, clean_reviews
-from tests.helpers import as_points
+from tests.helpers import as_points, render_face
 from tests.test_insights import make_history
 
 APP = str(Path(__file__).parent.parent / "app.py")
@@ -92,6 +96,9 @@ class AppTests(unittest.TestCase):
             app.session_state["reviews"] = clean_reviews([{
                 "id": "r", "ts": log[-1]["ts"], "summary": "s", "title": "t", "cue": "c", "check": "k", "plan": ["a", "b"],
             }])
+            app.session_state["end"]["source"] = "batch"
+            app.run()
+            self.assertFalse(app.exception)
             for view in ("trends", "ends", "backup"):
                 with self.subTest(language=language, view=view):
                     app.session_state["history_view"] = view
@@ -103,6 +110,67 @@ class AppTests(unittest.TestCase):
             self.assertFalse(app.exception)
             self._button(app, "delete_yes", language).click().run()
             self.assertEqual(len(app.session_state["log"]), len(log) - 1)
+
+    def _batch(self, language="zh"):
+        """Three photos already read: two clear ones, one with an arrow missing."""
+        app = self._app(language)
+        picture = "data:image/jpeg;base64," + base64.b64encode(
+            cv2.imencode(".jpg", render_face())[1].tobytes()).decode()
+        ends = []
+        for index, points in enumerate((POINTS, as_points(np.random.default_rng(1).normal(450, 60, (6, 2))), POINTS[:5])):
+            ends.append({**blank_end(), "id": f"photo{index}", "token": f"t{index}", "photo": picture, "face_found": True,
+                         "points": points, "found": len(points), "ts": f"2026-12-20T10:0{index}:00+09:00"})
+        app.session_state["end"]["source"] = "photo"
+        app.session_state["batch"] = {"ends": ends, "arrows": 6, "left": 0, "turn": "x", "failed": 0, "notice": ""}
+        app.run()
+        self.assertFalse(app.exception)
+        return app
+
+    def test_a_batch_is_saved_and_shown_as_one_session(self):
+        for language in ("ja", "en", "zh"):
+            with self.subTest(language):
+                app = self._batch(language)
+                app.session_state["settings"]["event"] = {
+                    "kind": "match", "name": "Open *1*", "day": datetime.now().astimezone().date().isoformat()}
+                app.run()
+                next(b for b in app.button if b.label == TEXT["batch_save"][language].format(count=2)).click().run()
+                self.assertFalse(app.exception)
+                self.assertEqual([entry["id"] for entry in app.session_state["log"]], ["photo0", "photo1"])
+                self.assertEqual({entry["event"] for entry in app.session_state["log"]}, {"Open *1*"})
+                # The doubtful one is opened, completed and saved; then the whole session is shown.
+                app.session_state["end"] = app.session_state["batch"]["ends"][0]
+                app.run()
+                self.assertTrue(self._button(app, "save_checked", language).disabled)
+                app.toggle[0].set_value(True).run()
+                self._button(app, "save_checked", language).click().run()
+                self.assertFalse(app.exception)
+                self.assertEqual(len(app.session_state["log"]), 3)
+                self.assertIn(TEXT["sheet_title"][language], [item.value for item in app.subheader])
+                self._button(app, "batch_next", language).click().run()
+                self.assertFalse(app.session_state["batch_saved"])
+
+    def test_discarding_a_batch_saves_nothing(self):
+        app = self._batch()
+        self._button(app, "batch_discard_yes").click().run()
+        self.assertFalse(app.exception)
+        self.assertEqual(app.session_state["log"], [])
+        self.assertEqual(sorted(app.session_state["skipped"]), ["t0", "t1", "t2"])
+
+    def test_a_session_opens_and_gets_a_name(self):
+        for language in ("ja", "en", "zh"):
+            app = self._app(language)
+            log = clean_log(make_full_history())
+            app.session_state["log"] = log
+            app.session_state["history_view"] = "ends"
+            app.session_state["open_session"] = [log[-1]["id"]]
+            app.run()
+            self.assertFalse(app.exception)
+            next(item for item in app.text_input if item.label == TEXT["event_name"][language] and "name_history" in (item.key or "")
+                 ).set_value("Cup [x](y)")
+            self._button(app, "session_edit_save", language).click().run()
+            self.assertFalse(app.exception)
+            self.assertEqual(app.session_state["log"][-1]["event"], "Cup [x](y)")
+            self.assertIn(TEXT["sheet_title"][language], [item.value for item in app.subheader])
 
     def test_pain_on_the_latest_day_stops_practice_advice(self):
         app = self._app()

@@ -425,6 +425,28 @@ def describe(finding: Finding, lang: str) -> Tuple[str, str]:
         same, total = v["share"]
         return (t(key, lang, side=side_text(right, up, lang)),
                 t(f"{key}_detail", lang, size=size, same=same, total=total, days=v["days"]))
+    if finding.key == "course":
+        detail = t("ins_course_detail", lang, ends=v["ends"], first=f"{v['first']:.2f}", last=f"{v['last']:.2f}")
+        change = v.get("size_change")
+        if change is not None:
+            detail += t("ins_course_smaller" if change < 0 else "ins_course_larger", lang, percent=f"{abs(change) * 100:.0f}")
+        return t(key, lang), detail
+    if finding.key == "centres":
+        if finding.state == "jumps":
+            return t(key, lang), t(f"{key}_detail", lang, size=f"{v['apart_cm']:.1f}")
+        right, up = v["moved"].get("x", 0.0), v["moved"].get("y", 0.0)
+        return (t(key, lang, side=side_text(right, up, lang)),
+                t(f"{key}_detail", lang, size=f"{math.hypot(right, up):.1f}"))
+    if finding.key == "usual":
+        if finding.state == "too_few":
+            return t(key, lang), t(f"{key}_detail", lang, sessions=v["sessions"])
+        return t(key, lang), t("ins_usual_detail", lang, sessions=v["sessions"], mean=f"{v['mean']:.2f}",
+                               low=f"{v['low']:.2f}", high=f"{v['high']:.2f}")
+    if finding.key == "gap":
+        if finding.state == "too_few":
+            return t(key, lang), t(f"{key}_detail", lang, matches=v["matches"], practices=v["practices"])
+        return t(key, lang), t("ins_gap_detail", lang, matches=v["matches"], match=f"{v['match']:.2f}",
+                               practices=v["practices"], practice=f"{v['practice']:.2f}")
     if finding.key == "shape":
         return t(key, lang), t(f"{key}_detail", lang, ratio=f"{v['ratio']:.2f}", chance=f"{v['critical']:.2f}")
     if finding.key == "fliers":

@@ -50,8 +50,16 @@ TEXT = {
     "coach_rules": {"ja": "基本ルールのみ", "en": "Basic rules only", "zh": "仅基础规则"},
     "coach_pdf_pages": {"ja": "PDFページ", "en": "PDF pages", "zh": "PDF 页码"},
     "app_title": {"ja": "次のエンド", "en": "Next End", "zh": "下一组"},
-    "tab_end": {"ja": "このエンド", "en": "This end", "zh": "这一组"},
-    "tab_history": {"ja": "記録", "en": "History", "zh": "历史"},
+    "tab_end": {
+        "ja": "記録する",
+        "en": "Record",
+        "zh": "记录",
+    },
+    "tab_history": {
+        "ja": "履歴",
+        "en": "History",
+        "zh": "历史",
+    },
     "tab_settings": {"ja": "設定", "en": "Settings", "zh": "设置"},
     "conditions": {
         "ja": "{distance} m、{face}、{arrows} 射",
@@ -59,11 +67,15 @@ TEXT = {
         "zh": "{distance} 米，{face}，{arrows} 支箭",
     },
     "mode_photo": {
-        "ja": "写真",
-        "en": "Photo",
-        "zh": "照片",
+        "ja": "1 エンド",
+        "en": "One end",
+        "zh": "单组",
     },
-    "mode_manual": {"ja": "写真なし", "en": "No photo", "zh": "不用照片"},
+    "mode_manual": {
+        "ja": "写真なし",
+        "en": "No photo",
+        "zh": "不用照片",
+    },
     "input_mode": {"ja": "記録方法", "en": "How to record", "zh": "记录方式"},
     "found_shafts": {
         "ja": "矢を {count} 本見つけました。番号の位置が刺さった点と合っているか確認してください。",
@@ -208,7 +220,7 @@ TEXT = {
         "zh": "照片、记录和设置只存在这个浏览器里，不留在服务器，也不会公开。清除浏览器数据会一起删掉，请不时备份。",
     },
     "store_failed": {
-        "ja": "このブラウザに保存できませんでした。閉じる前に「記録」からバックアップをダウンロードしてください。",
+        "ja": "このブラウザに保存できませんでした。閉じる前に「履歴」からバックアップをダウンロードしてください。",
         "en": "This browser could not save your history. Download a backup from History before you close the page.",
         "zh": "这个浏览器没能保存记录。关闭页面前，请到“历史”下载备份。",
     },
@@ -311,14 +323,14 @@ TEXT = {
         "zh": "照片有点模糊，请仔细核对位置。",
     },
     "pick_help": {
-        "ja": "的を正面から、全体が入るように撮ってください。矢は刺さったままで構いません。まとめて選ぶと、1 枚ずつ確認できます。",
-        "en": "Photograph the whole face from the front and leave the arrows in. You can choose several photos and check them one by one.",
-        "zh": "正对靶面拍，尽量拍全，箭不用拔。可以一次选多张，逐张核对。",
+        "ja": "1 エンド射つごとに 1 枚。保存するとすぐ次のエンドへの助言が出ます。的を正面から、全体が入るように撮ってください。矢は刺さったままで構いません。",
+        "en": "One photo after each end, with advice for the next end right after saving. Photograph the whole face from the front and leave the arrows in.",
+        "zh": "射完一组拍一张，保存后马上给下一组的建议。正对靶面拍，尽量拍全，箭不用拔。",
     },
     "pick_choose": {
-        "ja": "写真を選ぶ（複数可）",
-        "en": "Choose photos",
-        "zh": "选照片（可多选）",
+        "ja": "写真を選ぶ",
+        "en": "Choose a photo",
+        "zh": "选照片",
     },
     "pick_camera": {
         "ja": "撮影する",
@@ -355,30 +367,10 @@ TEXT = {
         "en": "The photos could not be read. Choose them again.",
         "zh": "照片没能读取，请重新选择。",
     },
-    "photos_left": {
-        "ja": "あと {count} 枚が確認待ちです。",
-        "en": "{count} more waiting to be checked.",
-        "zh": "后面还有 {count} 张待核对。",
-    },
     "skip_photo": {
         "ja": "この写真を飛ばす",
         "en": "Skip this photo",
         "zh": "跳过这张",
-    },
-    "skip_all": {
-        "ja": "残りの {count} 枚を取り消す",
-        "en": "Discard the remaining {count}",
-        "zh": "剩下的 {count} 张都不要了",
-    },
-    "save_next": {
-        "ja": "保存して次の写真へ",
-        "en": "Save and check the next photo",
-        "zh": "保存，核对下一张",
-    },
-    "next_photo": {
-        "ja": "次の写真を確認（残り {count} 枚）",
-        "en": "Check the next photo ({count} left)",
-        "zh": "核对下一张（还有 {count} 张）",
     },
     "shot_at": {
         "ja": "撮影日時 {time}",
@@ -401,9 +393,9 @@ TEXT = {
         "zh": "倾向",
     },
     "view_ends": {
-        "ja": "各エンド",
-        "en": "Ends",
-        "zh": "每组记录",
+        "ja": "各回の記録",
+        "en": "Sessions",
+        "zh": "每场记录",
     },
     "view_backup": {
         "ja": "バックアップ",
@@ -665,11 +657,6 @@ TEXT = {
         "en": "If the radius per 10 m is large up close, suspect contact with the body or rest; if it is large far away, arrows losing speed or a lifting head (book, PDF pages 339–341).",
         "zh": "每 10 米散布如果近距离偏大，可能是箭或弦碰到了身体或器材；远距离偏大，可能是箭速衰减或抬头看箭（书 PDF 339–341 页）。",
     },
-    "day_summary": {
-        "ja": "{ends} エンド、平均 {average}",
-        "en": "{ends} ends, average {average}",
-        "zh": "{ends} 组，平均 {average}",
-    },
     "show_more": {
         "ja": "もっと見る",
         "en": "Show more",
@@ -741,7 +728,7 @@ TEXT = {
         "zh": "上次备份 {time}",
     },
     "backup_due": {
-        "ja": "{count} エンドがまだバックアップされていません。「記録」の「バックアップ」から保存できます。",
+        "ja": "{count} エンドがまだバックアップされていません。「履歴」の「バックアップ」から保存できます。",
         "en": "{count} ends are not backed up yet. You can do it under History, Backup.",
         "zh": "有 {count} 组还没备份。可以在“历史”的“备份”里保存一份。",
     },
@@ -986,7 +973,7 @@ TEXT = {
         "zh": "删除账户",
     },
     "acc_delete_note": {
-        "ja": "すべての記録と写真が消え、元に戻せません。必要なら先に「記録」の「バックアップ」からダウンロードしてください。",
+        "ja": "すべての記録と写真が消え、元に戻せません。必要なら先に「履歴」の「バックアップ」からダウンロードしてください。",
         "en": "This removes all ends and photos for good. If you may need them, download everything first under History, Backup.",
         "zh": "全部记录和照片都会删除，不能恢复。需要的话，先到“历史”的“备份”里下载一份。",
     },
@@ -1104,6 +1091,411 @@ TEXT = {
         "ja": "全部ダウンロード（写真も）",
         "en": "Download everything, photos included",
         "zh": "下载全部数据（含照片）",
+    },
+    "kind": {
+        "ja": "種類",
+        "en": "Kind",
+        "zh": "类型",
+    },
+    "kind_practice": {
+        "ja": "練習",
+        "en": "Practice",
+        "zh": "练习",
+    },
+    "kind_match": {
+        "ja": "試合",
+        "en": "Match",
+        "zh": "比赛",
+    },
+    "event_name": {
+        "ja": "名前（任意）",
+        "en": "Name (optional)",
+        "zh": "名称（可选）",
+    },
+    "event_name_example": {
+        "ja": "例：秋季記録会",
+        "en": "For example: autumn open",
+        "zh": "例如：秋季公开赛",
+    },
+    "ed_full_batch": {
+        "ja": "全部の矢を付けました",
+        "en": "All arrows are marked",
+        "zh": "箭已标满",
+    },
+    "back_to_batch": {
+        "ja": "一覧に戻る",
+        "en": "Back to all photos",
+        "zh": "返回总览",
+    },
+    "save_checked": {
+        "ja": "このエンドを保存",
+        "en": "Save this end",
+        "zh": "这组没问题，保存",
+    },
+    "batch_reading": {
+        "ja": "写真を解析中（{total} 枚のうち {done} 枚完了）",
+        "en": "Reading the photos: {done} of {total} done",
+        "zh": "正在分析照片，{total} 张已完成 {done} 张",
+    },
+    "batch_reading_help": {
+        "ja": "すべて終わると一覧で確認できます。このページを開いたままにしてください。",
+        "en": "You will see all of them together when this is done. Keep this page open.",
+        "zh": "全部分析完后会放在一起给你核对，请先别关掉这个页面。",
+    },
+    "batch_dates": {
+        "ja": "写真は {count} 日分あります（{dates}）。日ごとに分けて保存します。",
+        "en": "The photos are from {count} days ({dates}). Each day is saved as its own session.",
+        "zh": "这些照片来自 {count} 天（{dates}），会按天分成不同的场次。",
+    },
+    "batch_failed": {
+        "ja": "{count} 枚は読み込めなかったため除きました。",
+        "en": "{count} photos could not be read and were left out.",
+        "zh": "有 {count} 张读不出来，已经略过。",
+    },
+    "batch_help": {
+        "ja": "丸印が矢の位置と合っているか確認してください。違う写真はタップして直せます。オレンジの丸は不確かな矢です。",
+        "en": "Check that the circles sit on the arrows. Tap a photo to correct it. Orange circles are uncertain.",
+        "zh": "看一眼圆圈是不是都套在箭上，橙色圈是程序不太确定的。哪张不对，点开就能改。",
+    },
+    "batch_save": {
+        "ja": "問題のない {count} エンドを保存",
+        "en": "Save the {count} clear ends",
+        "zh": "保存没有疑问的 {count} 组",
+    },
+    "batch_sum": {
+        "ja": "合計 {total} / {best} 点",
+        "en": "{total} of {best} points together",
+        "zh": "这些组合计 {total} / {best} 分",
+    },
+    "batch_doubtful": {
+        "ja": "確認が必要（{count}）",
+        "en": "Please check ({count})",
+        "zh": "需要你看一下（{count}）",
+    },
+    "batch_clear": {
+        "ja": "問題なし（{count}）",
+        "en": "Nothing unclear ({count})",
+        "zh": "没有疑问（{count}）",
+    },
+    "batch_discard": {
+        "ja": "残りの写真を取り消す",
+        "en": "Discard these photos",
+        "zh": "这些照片都不要了",
+    },
+    "batch_discard_sure": {
+        "ja": "まだ保存していない {count} 枚を取り消します。保存済みのエンドは残ります。",
+        "en": "This discards {count} photos that are not saved yet. Saved ends stay.",
+        "zh": "会丢掉还没保存的 {count} 张，已经保存的不受影响。",
+    },
+    "batch_discard_yes": {
+        "ja": "取り消す",
+        "en": "Discard",
+        "zh": "确定不要",
+    },
+    "batch_saved": {
+        "ja": "{count} エンドを保存しました。",
+        "en": "{count} ends saved.",
+        "zh": "已保存 {count} 组。",
+    },
+    "doubt_face": {
+        "ja": "的が見つかりません。位置を合わせてください。",
+        "en": "Target not found. Please align it.",
+        "zh": "没找到靶面，需要手动对齐。",
+    },
+    "doubt_missing": {
+        "ja": "{count} 本足りません。",
+        "en": "{count} arrows missing.",
+        "zh": "少了 {count} 支箭。",
+    },
+    "doubt_unsure": {
+        "ja": "不確かな矢があります。",
+        "en": "Not sure about every arrow.",
+        "zh": "有箭不太确定。",
+    },
+    "doubt_image": {
+        "ja": "写真がぼけているか、的の位置が不確かです。",
+        "en": "The photo is blurred or the target position is uncertain.",
+        "zh": "照片模糊，或靶面位置不太准。",
+    },
+    "doubt_same": {
+        "ja": "別の写真と同じエンドのようです。",
+        "en": "This looks like the same end as another photo.",
+        "zh": "好像和另一张是同一组。",
+    },
+    "open_session": {
+        "ja": "全体を見る",
+        "en": "Open",
+        "zh": "看整场",
+    },
+    "session_line": {
+        "ja": "{total} / {best} 点、{ends} エンド、平均 {average}",
+        "en": "{total} of {best}, {ends} ends, average {average}",
+        "zh": "{total} / {best} 分，{ends} 组，平均 {average}",
+    },
+    "session_edit": {
+        "ja": "種類と名前",
+        "en": "Kind and name",
+        "zh": "改类型和名称",
+    },
+    "session_edit_save": {
+        "ja": "保存",
+        "en": "Save",
+        "zh": "保存",
+    },
+    "tens_and_x": {
+        "ja": "10 点 / X",
+        "en": "10s / X",
+        "zh": "10 环 / X",
+    },
+    "sheet_title": {
+        "ja": "スコアシート",
+        "en": "Score sheet",
+        "zh": "成绩单",
+    },
+    "sheet_sum": {
+        "ja": "小計",
+        "en": "Sum",
+        "zh": "小计",
+    },
+    "sheet_running": {
+        "ja": "累計",
+        "en": "Total",
+        "zh": "累计",
+    },
+    "lost_title": {
+        "ja": "満点まであと {count} 点",
+        "en": "{count} points short of perfect",
+        "zh": "离满分差 {count} 分",
+    },
+    "lost_spread": {
+        "ja": "矢の散らばり",
+        "en": "Size of the groups",
+        "zh": "箭散得开",
+    },
+    "lost_centre": {
+        "ja": "グループ全体のずれ",
+        "en": "Whole group off centre",
+        "zh": "整体偏离中心",
+    },
+    "lost_fliers": {
+        "ja": "1 本だけ離れた矢",
+        "en": "Single stray arrows",
+        "zh": "个别箭跑远",
+    },
+    "lost_misses": {
+        "ja": "的を外した矢",
+        "en": "Missed the target",
+        "zh": "脱靶",
+    },
+    "lost_hint_spread": {
+        "ja": "いちばん効くのは、毎回同じ動作で射って散らばりを小さくすることです。サイトの調整では取り戻せません。",
+        "en": "Smaller groups would gain the most. That comes from repeating the same shot, not from moving the sight.",
+        "zh": "最值得做的是把每一箭射得更一致，让散布变小。这部分分数靠调瞄具拿不回来。",
+    },
+    "lost_hint_centre": {
+        "ja": "グループの位置を中心に寄せるだけで、いちばん多く取り戻せます。",
+        "en": "Bringing the same groups to the middle would gain the most.",
+        "zh": "把同样大小的箭群挪到中心，能拿回的分最多。",
+    },
+    "lost_hint_fliers": {
+        "ja": "ほとんどの矢はまとまっています。離れた 1 本を減らすのがいちばん効きます。",
+        "en": "Most arrows group well. Fewer single stray arrows would gain the most.",
+        "zh": "大部分箭是集中的，减少偶尔跑远的那一支，收获最大。",
+    },
+    "lost_hint_misses": {
+        "ja": "的を外した矢の影響がいちばん大きく出ています。",
+        "en": "Arrows off the target cost the most.",
+        "zh": "脱靶丢的分最多。",
+    },
+    "lost_no_centre": {
+        "ja": "中心からのずれは偶然と区別できないため、点数に数えていません。",
+        "en": "Any offset from the centre could be chance, so it is not counted here.",
+        "zh": "箭群有没有整体偏离中心，目前分不清是不是偶然，所以没有单独算分。",
+    },
+    "session_sight": {
+        "ja": "この回だけを見れば、サイトを {move} 動かす量にあたります（サイトまで {sight_cm} cm で計算）。風のせいかもしれないので、次回の最初の 2 エンドでも同じ側に寄ってから動かしてください。",
+        "en": "For this session alone that equals moving the sight {move} (with the sight {sight_cm} cm from the eye). Wind can do the same, so move it only if the first two ends next time land on that side again.",
+        "zh": "单看这一场，相当于瞄具要移 {move}（按瞄具离眼睛 {sight_cm} 厘米算）。也可能是风造成的，下次先射两组，还偏在同一侧再动。",
+    },
+    "session_found_title": {
+        "ja": "この回に見えたこと",
+        "en": "What this session shows",
+        "zh": "这一场看得出什么",
+    },
+    "session_found_note": {
+        "ja": "傾向のない回でも、5 回に 1 回ほどは偶然に何かが出ます。次の回にも出たら本物と考えてください。",
+        "en": "Even a session without any tendency shows one by chance about one time in five. Trust it when it comes back next time.",
+        "zh": "就算没有任何倾向，大约每 5 场也会碰巧冒出一条。下一场还出现，再当真。",
+    },
+    "chart_course": {
+        "ja": "エンドごとの 1 射平均",
+        "en": "Average per arrow in each end",
+        "zh": "每组的单箭平均",
+    },
+    "chart_course_note": {
+        "ja": "点線はこの回の平均 {average} です。",
+        "en": "The dashed line is the average of the session, {average}.",
+        "zh": "虚线是这一场的平均 {average}。",
+    },
+    "session_review_title": {
+        "ja": "この回の AI まとめ",
+        "en": "AI review of this session",
+        "zh": "这一场的 AI 总结",
+    },
+    "session_review_write": {
+        "ja": "この回をまとめる",
+        "en": "Review this session",
+        "zh": "总结这一场",
+    },
+    "ins_course_name": {
+        "ja": "回の途中での変化",
+        "en": "change during the session",
+        "zh": "前后变化",
+    },
+    "ins_course_worse": {
+        "ja": "後半にかけて落ちています",
+        "en": "It got worse towards the end",
+        "zh": "越往后越差",
+    },
+    "ins_course_better": {
+        "ja": "後半にかけて良くなっています",
+        "en": "It got better towards the end",
+        "zh": "越往后越好",
+    },
+    "ins_course_detail": {
+        "ja": "前半 {ends} エンドは平均 {first}、後半 {ends} エンドは平均 {last} です。",
+        "en": "The first {ends} ends averaged {first}, the last {ends} averaged {last}.",
+        "zh": "前 {ends} 组平均 {first}，后 {ends} 组平均 {last}。",
+    },
+    "ins_course_smaller": {
+        "ja": "散らばりは約 {percent}% 小さくなりました。",
+        "en": " Groups became about {percent}% smaller.",
+        "zh": "散布缩小了约 {percent}%。",
+    },
+    "ins_course_larger": {
+        "ja": "散らばりは約 {percent}% 大きくなりました。",
+        "en": " Groups became about {percent}% larger.",
+        "zh": "散布扩大了约 {percent}%。",
+    },
+    "ins_centres_name": {
+        "ja": "グループ位置の移動",
+        "en": "group moving",
+        "zh": "箭群位置移动",
+    },
+    "ins_centres_drift": {
+        "ja": "グループが少しずつ{side}へ動いています",
+        "en": "The group drifted {side}",
+        "zh": "箭群慢慢往{side}移",
+    },
+    "ins_centres_drift_detail": {
+        "ja": "最初から最後までに約 {size} cm 動きました。風や光の変化、疲れ、サイトのゆるみが考えられます。",
+        "en": "It moved about {size} cm from the first end to the last. Wind, light, fatigue or a loose sight can do this.",
+        "zh": "从第一组到最后一组移了约 {size} 厘米。可能是风或光线变了、累了，或瞄具松了。",
+    },
+    "ins_centres_jumps": {
+        "ja": "グループの中心がエンドごとに飛んでいます",
+        "en": "The group centre jumps from end to end",
+        "zh": "每组的中心来回跳",
+    },
+    "ins_centres_jumps_detail": {
+        "ja": "矢の散らばりでは説明できない差が約 {size} cm あります。エンドごとの構えや狙い方をそろえると効果がありそうです。",
+        "en": "About {size} cm more than the size of the groups explains. Taking up the same stance and aim for every end may help.",
+        "zh": "除去箭本身的散布，每组中心还差约 {size} 厘米。每次上线把站位和瞄准做得一样，可能会有帮助。",
+    },
+    "ins_usual_too_few": {
+        "ja": "いつもの練習とはまだ比べられません",
+        "en": "Not enough practice to compare with yet",
+        "zh": "还没法和平时比",
+    },
+    "ins_usual_too_few_detail": {
+        "ja": "同じ条件で 3 エンド以上の練習が、これより前に 4 回必要です。今は {sessions} 回です。",
+        "en": "This needs 4 earlier practices of at least 3 ends under the same conditions; there are {sessions}.",
+        "zh": "需要之前有 4 次同样条件、每次至少 3 组的练习，现在有 {sessions} 次。",
+    },
+    "ins_usual_unclear": {
+        "ja": "いつもの範囲内です",
+        "en": "Within your usual range",
+        "zh": "在你平时的范围内",
+    },
+    "ins_usual_above": {
+        "ja": "いつもより良い結果です",
+        "en": "Better than usual",
+        "zh": "比平时好",
+    },
+    "ins_usual_below": {
+        "ja": "いつもより低い結果です",
+        "en": "Lower than usual",
+        "zh": "比平时低",
+    },
+    "ins_usual_detail": {
+        "ja": "以前の練習 {sessions} 回の平均は {mean}、ふだんの幅は {low}〜{high} です。",
+        "en": "{sessions} earlier practices averaged {mean}, usually between {low} and {high}.",
+        "zh": "之前 {sessions} 次练习平均 {mean}，通常落在 {low} 到 {high} 之间。",
+    },
+    "ins_gap_too_few": {
+        "ja": "試合と練習の差はまだ分かりません",
+        "en": "Matches against practice: too early to say",
+        "zh": "比赛和练习的差别还看不出来",
+    },
+    "ins_gap_too_few_detail": {
+        "ja": "同じ条件で、それぞれ 3 エンド以上の試合と練習が 3 回ずつ必要です。今は試合 {matches} 回、練習 {practices} 回です。",
+        "en": "This needs 3 matches and 3 practices of at least 3 ends under the same conditions; there are {matches} and {practices}.",
+        "zh": "需要同样条件、每场至少 3 组的比赛和练习各 3 场，现在有比赛 {matches} 场、练习 {practices} 场。",
+    },
+    "ins_gap_unclear": {
+        "ja": "試合と練習にはっきりした差はありません",
+        "en": "No clear difference between matches and practice",
+        "zh": "比赛和练习没有明显差别",
+    },
+    "ins_gap_lower": {
+        "ja": "試合では練習より低くなっています",
+        "en": "Matches score lower than practice",
+        "zh": "比赛比练习低",
+    },
+    "ins_gap_higher": {
+        "ja": "試合では練習より高くなっています",
+        "en": "Matches score higher than practice",
+        "zh": "比赛比练习高",
+    },
+    "ins_gap_detail": {
+        "ja": "試合 {matches} 回の平均は {match}、練習 {practices} 回の平均は {practice} です。",
+        "en": "{matches} matches averaged {match}, {practices} practices {practice}.",
+        "zh": "{matches} 场比赛平均 {match}，{practices} 场练习平均 {practice}。",
+    },
+    "mode_batch": {
+        "ja": "1 回分まとめて",
+        "en": "Whole session",
+        "zh": "整场",
+    },
+    "pick_help_batch": {
+        "ja": "練習や試合の写真を、1 エンド 1 枚でまとめて選びます。全部を解析してから一覧で確認し、最後にスコアシートと全体の分析が出ます。",
+        "en": "Choose all photos of a practice or match, one per end. They are read first, then you check them side by side, and finally you get the score sheet and the analysis of the whole session.",
+        "zh": "把一场练习或比赛的照片一次选进来，每组一张。先全部分析，再放在一起给你核对，最后给出成绩单和整场分析。",
+    },
+    "pick_choose_batch": {
+        "ja": "写真をまとめて選ぶ",
+        "en": "Choose all photos",
+        "zh": "选这一场的全部照片",
+    },
+    "photos_left": {
+        "ja": "このあと確認が必要な写真があと {count} 枚あります。",
+        "en": "{count} more to look at after this one.",
+        "zh": "这张之后还有 {count} 张要看。",
+    },
+    "save_checked_next": {
+        "ja": "このエンドを保存して次へ",
+        "en": "Save this end and go on",
+        "zh": "这组没问题，保存并看下一张",
+    },
+    "batch_next": {
+        "ja": "続けて記録する",
+        "en": "Record more",
+        "zh": "继续记录",
+    },
+    "all_arrows_session": {
+        "ja": "この回のすべての矢所",
+        "en": "All arrows of this session",
+        "zh": "这一场的全部落点",
     },
 }
 

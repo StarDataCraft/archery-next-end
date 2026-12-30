@@ -27,6 +27,9 @@ _picker = st.components.v2.component(
 _ends = st.components.v2.component(
     "next_end_list", html='<div class="ends"></div>', css=_read("ends.css"), js=_DB + _read("ends.js")
 )
+_batch = st.components.v2.component(
+    "next_end_batch", html='<div class="batch"></div>', css=_read("batch.css"), js=_DB + _read("batch.js")
+)
 _photo = st.components.v2.component(
     "next_end_photo",
     html='<div class="shot"><svg viewBox="25 25 850 850" role="img"></svg><button type="button" hidden></button></div>',
@@ -92,10 +95,11 @@ def browser_store(data: Dict[str, Any]) -> Any:
     )
 
 
-def photo_picker(*, turn: str, skipped: List[str], labels: Dict[str, str]) -> Optional[Dict[str, Any]]:
+def photo_picker(*, turn: str, skipped: List[str], several: bool, labels: Dict[str, str]) -> Optional[Dict[str, Any]]:
     """The next photo to check, once for each ``turn``."""
     return _picker(
-        key="photo_picker", data={"turn": turn, "skipped": skipped, "labels": labels}, on_photo_change=_ignore
+        key="photo_picker", data={"turn": turn, "skipped": skipped, "several": several, "labels": labels},
+        on_photo_change=_ignore
     ).photo
 
 
@@ -103,6 +107,11 @@ def ends_list(*, days: List[Dict[str, Any]], picked: Optional[str]) -> Optional[
     return _ends(
         key="ends_list", data={"days": days, "picked": picked}, default={"picked": None}, on_picked_change=_ignore
     ).picked
+
+
+def batch_grid(groups: List[Dict[str, Any]]) -> Optional[str]:
+    """The id of the photo that was tapped. Also keeps the photos in the browser's database."""
+    return _batch(key="batch_grid", data={"groups": groups}, on_picked_change=_ignore).picked
 
 
 def end_photo(

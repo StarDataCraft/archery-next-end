@@ -14,7 +14,7 @@ if not hasattr(src, "newest_file") or src.newest_file() != src.LOADED:
 from src import sync
 from src.components import browser_store
 from src.state import LANGUAGES, hydrate, init_state, store_data
-from src.ui import account, end, history, settings
+from src.ui import account, batch, end, history, settings
 from src.ui.common import bound, cloud, tr
 
 st.set_page_config(page_title="Next End", page_icon="🎯", layout="centered")
@@ -57,7 +57,7 @@ def main() -> None:
 
     end_tab, history_tab, settings_tab = st.tabs([tr("tab_end"), tr("tab_history"), tr("tab_settings")])
     with end_tab:
-        end.render()
+        batch.render()
     with history_tab:
         history.render()
     with settings_tab:

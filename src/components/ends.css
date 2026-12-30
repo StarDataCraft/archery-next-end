@@ -1,10 +1,12 @@
 .ends { font-family: var(--st-font); color: var(--st-text-color); }
-.ends h4 { display: flex; justify-content: space-between; gap: 12px; margin: 18px 0 6px; font-size: 16px; font-weight: 600; }
-.ends h4 span { font-weight: 400; color: #52646F; font-variant-numeric: tabular-nums; }
 .ends button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 72px; padding: 6px 4px; border: 0; border-top: 1px solid var(--st-border-color); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .ends button:hover { background: var(--st-secondary-background-color); }
 .ends button:focus-visible { outline: 3px solid var(--st-primary-color); outline-offset: -3px; }
-.ends button[aria-pressed="true"] { background: var(--st-secondary-background-color); box-shadow: inset 3px 0 0 var(--st-primary-color); }
+.ends .head { margin-top: 26px; padding: 8px 4px 10px; border-top: 0; }
+.ends .head:first-child { margin-top: 4px; }
+.title { font-size: 18px; font-weight: 700; overflow-wrap: anywhere; }
+.line { margin-top: 2px; font-size: 14px; color: #52646F; font-variant-numeric: tabular-nums; }
+.open { flex: 0 0 auto; padding: 8px 12px; border: 1px solid var(--st-border-color); border-radius: 6px; font-size: 14px; }
 .thumb { flex: 0 0 60px; width: 60px; height: 60px; border-radius: 4px; object-fit: cover; background: #E6EAED; }
 .text { flex: 1 1 auto; min-width: 0; }
 .scores { font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; }
