@@ -20,7 +20,7 @@ from ..evidence import entry_points
 from ..insights import analyze_history, analyze_period, by_conditions, conditions, describe, group_days, summary
 from ..sessions import match_gap, split_sessions
 from ..state import STORE_KEY, clean_settings, local_now, parse_time
-from ..storage import clean_log, clean_reviews, export_log_csv, merge_logs
+from ..storage import clean_log, clean_reviews, export_log_csv, merge_logs, without_ends
 from ..target_face import face_svg, get_face, rings_svg
 from . import common, session
 from .common import backup_reminder, names, scorecard, settings, tr
@@ -218,8 +218,11 @@ def _compare(log: List[Dict[str, Any]]) -> None:
 
 
 def _delete(entry_id: str) -> None:
-    st.session_state["log"] = [entry for entry in st.session_state["log"] if entry["id"] != entry_id]
-    st.session_state["open_end"] = None
+    state = st.session_state
+    ids = next(([e["id"] for e in item.ends] for item in split_sessions(state["log"])
+                if any(e["id"] == entry_id for e in item.ends)), [entry_id])
+    state["log"], state["reviews"] = without_ends(state["log"], state["reviews"], [entry_id], ids)
+    state["open_end"] = None
 
 
 def _close() -> None:
@@ -267,6 +270,8 @@ def _detail(entry: Dict[str, Any]) -> None:
             st.markdown(item["answer"])
             if item["note_ids"]:
                 st.caption(f"{tr('coach_pdf_pages')}: {pages(item['note_ids'])}")
+    session.edit([entry["id"]], entry.get("kind", "practice"), entry.get("event", ""), "end")
+    st.caption(tr("end_edit_help"))
     with st.popover(tr("delete_button"), type="tertiary"):
         st.markdown(tr("delete_sure"))
         st.button(tr("delete_yes"), on_click=_delete, args=(entry["id"],))

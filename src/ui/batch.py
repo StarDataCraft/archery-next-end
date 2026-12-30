@@ -8,6 +8,9 @@ from __future__ import annotations
 
 import base64
 import logging
+import math
+from collections import Counter
+from datetime import datetime, timedelta
 from typing import Any, Dict, List
 
 import streamlit as st
@@ -17,7 +20,7 @@ from ..evidence import entry_points
 from ..photo import PhotoError, history_copies
 from ..scoring import score_end
 from ..sessions import split_sessions
-from ..state import blank_end, start_new_end
+from ..state import blank_end, local_now, parse_time, start_new_end
 from ..storage import new_id
 from ..target_face import get_face
 from . import end as end_page
@@ -26,36 +29,55 @@ from .common import settings, tr
 
 logger = logging.getLogger(__name__)
 MAX_AT_ONCE = 40  # photos held in memory; the rest waits in the browser
-SAME_MARK = 14.0  # canonical units; two photos of one end agree better than this
+SAME_MARK = 14.0  # canonical units; the marks of two photos of one end agree better than this
+SAME_MINUTES = 10  # nobody photographs the same end again after that
 
 
 def _same_end(a: List[Dict[str, float]], b: List[Dict[str, float]]) -> bool:
-    """Two photos of the same arrows, for example taken twice to be safe."""
+    """Two photos of the same arrows, for example taken twice to be safe.
+
+    Two tight ends lie close together as well, so the marks have to agree much
+    better than the arrows of one end do.
+    """
     if len(a) != len(b) or len(a) < 3:
         return False
-    rest = [(p["x"], p["y"]) for p in b]
+    x, y = (sum(p[axis] for p in a) / len(a) for axis in "xy")
+    size = math.sqrt(sum((p["x"] - x) ** 2 + (p["y"] - y) ** 2 for p in a) / len(a))
+    rest, apart = [(p["x"], p["y"]) for p in b], 0.0
     for point in a:
         near = min(rest, key=lambda q: (q[0] - point["x"]) ** 2 + (q[1] - point["y"]) ** 2)
-        if (near[0] - point["x"]) ** 2 + (near[1] - point["y"]) ** 2 > SAME_MARK**2:
-            return False
+        apart += (near[0] - point["x"]) ** 2 + (near[1] - point["y"]) ** 2
         rest.remove(near)
-    return True
+    return math.sqrt(apart / len(a)) <= min(SAME_MARK, max(3.0, size / 2))
 
 
-def doubts(end: Dict[str, Any], others: List[List[Dict[str, float]]]) -> List[str]:
-    """Why this photo should be looked at before it is saved."""
+def _repeats(end: Dict[str, Any], other: Dict[str, Any]) -> bool:
+    if end["dated"] and other.get("dated", True):
+        gap = parse_time(end["ts"]) - parse_time(other["ts"])
+        if abs(gap.total_seconds()) > SAME_MINUTES * 60:
+            return False
+    return _same_end(end["points"], other["points"])
+
+
+def doubts(end: Dict[str, Any], others: List[Dict[str, Any]]) -> List[str]:
+    """Why this photo should be looked at before it is saved.
+
+    ``others`` are the photos and saved ends (``ts``, ``points``) before it.
+    """
     if not end["face_found"]:
         return [tr("doubt_face")]
-    found = []
-    missing = end_page.slots_of(end) - len(end["points"])
+    found, arrows = [], int(settings()["arrows"])
+    missing = arrows - len(end["points"])
     if missing > 0 and not end["rest_missed"]:
         found.append(tr("doubt_missing", count=missing))
+    if missing < 0:  # arrows of another end, or a mark that is none
+        found.append(tr("doubt_extra", count=-missing))
     if end["unsure"]:
         found.append(tr("doubt_unsure"))
     flags = (end["quality"] or {}).get("flags", [])
     if "image_blur" in flags or "alignment_uncertain" in flags:
         found.append(tr("doubt_image"))
-    if any(_same_end(end["points"], points) for points in others):
+    if any(_repeats(end, other) for other in others):
         found.append(tr("doubt_same"))
     return found
 
@@ -63,10 +85,10 @@ def doubts(end: Dict[str, Any], others: List[List[Dict[str, float]]]) -> List[st
 def _split(batch: Dict[str, Any]) -> tuple[List[Dict[str, Any]], List[tuple[Dict[str, Any], List[str]]]]:
     clear, open_ = [], []
     dates = {end["ts"][:10] for end in batch["ends"]}
-    seen = [entry_points(entry) for entry in st.session_state["log"] if entry["ts"][:10] in dates]
+    seen = [{"ts": entry["ts"], "points": entry_points(entry)} for entry in st.session_state["log"] if entry["ts"][:10] in dates]
     for end in batch["ends"]:
         why = doubts(end, seen)
-        seen.append(end["points"])
+        seen.append(end)
         if why:
             open_.append((end, why))
         else:
@@ -129,9 +151,15 @@ def _read(batch: Dict[str, Any]) -> None:
     done = len(batch["ends"]) + batch["failed"]
     st.progress(done / max(1, done + batch["left"]), text=tr("batch_reading", done=done, total=done + batch["left"]))
     st.caption(tr("batch_reading_help"))
-    sent = end_page.picker(batch["turn"], [*state["skipped"], *(end["token"] for end in batch["ends"])], True)
+    sent = end_page.picker(batch["turn"], [*state["skipped"], *(end["token"] for end in batch["ends"])], True, True)
     if not sent:
         return
+    if sent.get("none"):  # the browser has no more, whatever was counted before
+        batch["left"] = 0
+        st.rerun()
+    # A tap elsewhere on the page can stop this run in the middle. The new turn
+    # makes the browser hand over the same photo again; without it both would wait.
+    batch["turn"] = new_id()
     end = {**blank_end(), "source": "batch"}
     end_page.load_photo(end, sent)
     batch.update(left=end["left"], turn=new_id())
@@ -139,8 +167,41 @@ def _read(batch: Dict[str, Any]) -> None:
         batch["failed"] += 1
         state["skipped"].append(end["token"])
     elif end["token"] and all(item["id"] != end["id"] for item in batch["ends"]):
+        _keep_order(batch["ends"], end)
         batch["ends"].append(end)
     st.rerun()
+
+
+def _keep_order(ends: List[Dict[str, Any]], end: Dict[str, Any]) -> None:
+    """Photos without a date often share one time; a second apart they stay in the order given."""
+    if ends:
+        before = parse_time(ends[-1]["ts"])
+        if parse_time(end["ts"]) <= before:
+            end["ts"] = (before + timedelta(seconds=1)).isoformat(timespec="seconds")
+
+
+def _set_day() -> None:
+    """Move the photos that do not know their date to the chosen day."""
+    day = st.session_state["w_batch_day"]
+    for end in st.session_state["batch"]["ends"] if day else ():
+        if not end["dated"]:
+            end["ts"] = datetime.combine(day, parse_time(end["ts"]).timetz()).isoformat(timespec="seconds")
+
+
+def _hints(batch: Dict[str, Any]) -> None:
+    """What may be wrong with all photos together."""
+    undated = [end for end in batch["ends"] if not end["dated"]]
+    if undated:
+        st.warning(tr("batch_undated", count=len(undated)))
+        today = local_now().date()
+        st.session_state["w_batch_day"] = min(parse_time(undated[0]["ts"]).date(), today)
+        st.date_input(tr("batch_day"), key="w_batch_day", max_value=today, on_change=_set_day)
+    counted = Counter(len(end["points"]) for end in batch["ends"] if end["face_found"] and end["points"])
+    arrows = int(settings()["arrows"])
+    if counted:
+        usual, times = counted.most_common(1)[0]
+        if usual != arrows and times >= 3 and 2 * times >= len(batch["ends"]):
+            st.info(tr("batch_arrows", times=times, count=usual, arrows=arrows))
 
 
 def _overview(batch: Dict[str, Any]) -> None:
@@ -154,6 +215,7 @@ def _overview(batch: Dict[str, Any]) -> None:
         st.warning(tr("batch_failed", count=batch["failed"]))
     if batch["notice"]:
         st.caption(batch["notice"])
+    _hints(batch)
     st.markdown(tr("batch_help"))
     if clear:
         scores = [_score(end) for end in clear]

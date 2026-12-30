@@ -51,12 +51,16 @@ function createPicker(root) {
 
   async function handNext(message = "") {
     const list = await waiting(picker.data.skipped);
-    if (!list.length) { busy(false); say(message); return; }
+    if (!list.length) {
+      busy(false); say(message);
+      if (picker.data.expecting) picker.send("photo", { none: true }); // the app must not wait for more
+      return;
+    }
     busy(true);
     say(picker.data.labels.analyzing);
     const [item] = list;
     picker.send("photo", {
-      id: item.id, token: item.token, taken: item.taken, left: list.length - 1,
+      id: item.id, token: item.token, taken: item.taken, dated: item.dated !== false, left: list.length - 1,
       tokens: list.slice(1).map((other) => other.token), data: await toDataUrl(jpeg(item.bytes)), message, many: item.many === true,
     });
   }
@@ -72,9 +76,10 @@ function createPicker(root) {
       try {
         const original = await file.arrayBuffer(), id = await photoId(original);
         if (known.has(id)) { repeated++; continue; }
+        const taken = dateTaken(original);
         const item = {
           id, token: `${id}-${Date.now()}-${index}`, order: Date.now() + index,
-          taken: dateTaken(original) ?? localTime(file.lastModified || Date.now()),
+          taken: taken ?? localTime(file.lastModified || Date.now()), dated: Boolean(taken),
           many: picker.data.several, // a whole session, also after a refresh
           bytes: await shrink(url, PHOTO_SIZE, PHOTO_QUALITY),
         };
@@ -106,7 +111,7 @@ function createPicker(root) {
     inputs[1].parentElement.hidden = data.several;
     if (picker.turn !== data.turn) { // a new end: continue with the photos that wait
       picker.turn = data.turn;
-      handNext().catch(() => { busy(false); });
+      handNext().catch(() => { busy(false); if (data.expecting) send("photo", { none: true }); });
     }
   };
   return picker;

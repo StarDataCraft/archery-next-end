@@ -1149,7 +1149,7 @@ TEXT = {
     },
     "batch_failed": {
         "ja": "{count} 枚は読み込めなかったため除きました。",
-        "en": "{count} photos could not be read and were left out.",
+        "en": "Photos that could not be read and were left out: {count}.",
         "zh": "有 {count} 张读不出来，已经略过。",
     },
     "batch_help": {
@@ -1159,7 +1159,7 @@ TEXT = {
     },
     "batch_save": {
         "ja": "問題のない {count} エンドを保存",
-        "en": "Save the {count} clear ends",
+        "en": "Save all clear ends ({count})",
         "zh": "保存没有疑问的 {count} 组",
     },
     "batch_sum": {
@@ -1184,7 +1184,7 @@ TEXT = {
     },
     "batch_discard_sure": {
         "ja": "まだ保存していない {count} 枚を取り消します。保存済みのエンドは残ります。",
-        "en": "This discards {count} photos that are not saved yet. Saved ends stay.",
+        "en": "This discards all photos that are not saved yet ({count}). Saved ends stay.",
         "zh": "会丢掉还没保存的 {count} 张，已经保存的不受影响。",
     },
     "batch_discard_yes": {
@@ -1194,7 +1194,7 @@ TEXT = {
     },
     "batch_saved": {
         "ja": "{count} エンドを保存しました。",
-        "en": "{count} ends saved.",
+        "en": "Ends saved: {count}.",
         "zh": "已保存 {count} 组。",
     },
     "doubt_face": {
@@ -1204,7 +1204,7 @@ TEXT = {
     },
     "doubt_missing": {
         "ja": "{count} 本足りません。",
-        "en": "{count} arrows missing.",
+        "en": "Arrows missing: {count}.",
         "zh": "少了 {count} 支箭。",
     },
     "doubt_unsure": {
@@ -1463,7 +1463,7 @@ TEXT = {
         "zh": "{matches} 场比赛平均 {match}，{practices} 场练习平均 {practice}。",
     },
     "mode_batch": {
-        "ja": "1 回分まとめて",
+        "ja": "1 回分",
         "en": "Whole session",
         "zh": "整场",
     },
@@ -1496,6 +1496,41 @@ TEXT = {
         "ja": "この回のすべての矢所",
         "en": "All arrows of this session",
         "zh": "这一场的全部落点",
+    },
+    "doubt_extra": {
+        "ja": "設定より {count} 本多いです。",
+        "en": "Arrows more than set: {count}.",
+        "zh": "比设定多了 {count} 支。",
+    },
+    "batch_undated": {
+        "ja": "{count} 枚に撮影時刻がありません。順番が違うかもしれないので、「回の途中での変化」は参考程度にしてください。射った日も確認してください。",
+        "en": "Photos without the time they were taken: {count}. Their order may be wrong, so do not rely on changes during the session, and check the day below.",
+        "zh": "有 {count} 张照片没有拍摄时间，先后顺序可能不对，报告里的“前后变化”只能参考。请确认是哪天射的。",
+    },
+    "batch_day": {
+        "ja": "射った日",
+        "en": "Day of the session",
+        "zh": "哪天射的",
+    },
+    "batch_arrows": {
+        "ja": "{times} 枚で矢が {count} 本見つかりましたが、設定は {arrows} 本です。1 エンドが {count} 本なら、上の設定を変えるともう一度解析します。",
+        "en": "{times} photos show {count} arrows, but {arrows} are set. If your ends have {count} arrows, change it above and the photos are read again.",
+        "zh": "有 {times} 张照片里找到 {count} 支箭，现在设的是每组 {arrows} 支。如果你每组就是 {count} 支，在上面改一下，会重新分析。",
+    },
+    "session_delete": {
+        "ja": "この回を削除",
+        "en": "Delete this session",
+        "zh": "删除这一场",
+    },
+    "session_delete_sure": {
+        "ja": "この回の {count} エンドと写真、まとめをすべて削除します。元に戻せません。",
+        "en": "This removes all {count} ends of this session with their photos and reviews for good.",
+        "zh": "会删掉这一场的全部 {count} 组，连同照片和总结，不能恢复。",
+    },
+    "end_edit_help": {
+        "ja": "このエンドだけを別の回に移せます。",
+        "en": "This moves only this end to another session.",
+        "zh": "只改这一组，可以把它移到另一场。",
     },
 }
 

@@ -56,6 +56,7 @@ def blank_end() -> Dict[str, Any]:
         "rev": new_id(),  # changes whenever the editor must reload its points
         "source": "photo",
         "ts": None,  # when it was shot: from the photo, or the moment of saving
+        "dated": True,  # the photo says when it was taken
         "token": None,  # the photo's place in the browser's queue
         "saved": None,  # when it was saved first
         "notice": "",
