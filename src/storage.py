@@ -37,6 +37,8 @@ def make_log_entry(
     view: Iterable[float] = (0.0, 0.0, 1.0),
     saved: Optional[datetime] = None,
     updated: Optional[datetime] = None,
+    kind: str = "practice",
+    event: str = "",
 ) -> Dict[str, Any]:
     """Everything the archer may want to read again; the photo stays in the browser."""
     scoring, metrics = result["scoring"], result["metrics"]
@@ -51,6 +53,7 @@ def make_log_entry(
         "distance_m": int(distance_m),
         "target_face": target_face,
         "bow": bow,
+        **_session(kind, event),
         "handedness": handedness,
         "arrows_per_end": len(scoring["scores"]),
         "points": [{"x": round(p["x"], 1), "y": round(p["y"], 1)} for p in points],
@@ -79,6 +82,12 @@ def make_log_entry(
 
 def _words(value: Any, limit: int = 300) -> str:
     return value[:limit] if isinstance(value, str) else ""
+
+
+def _session(kind: Any, event: Any) -> Dict[str, str]:
+    """Only what differs from a practice without a name, so that older ends stay as they are."""
+    name = " ".join(_words(event, 60).split())
+    return {**({"kind": "match"} if kind == "match" else {}), **({"event": name} if name else {})}
 
 
 def _stamp(value: Any) -> Optional[str]:
@@ -178,6 +187,7 @@ def _clean_entry(raw: Any) -> Optional[Dict[str, Any]]:
         "distance_m": int(distance),
         "target_face": face.key,
         **({"bow": raw["bow"]} if raw.get("bow") in ("recurve", "compound", "barebow") else {}),
+        **_session(raw.get("kind"), raw.get("event")),
         "handedness": "left" if raw.get("handedness") == "left" else "right",
         "arrows_per_end": len(scores),
         "points": points,
@@ -252,6 +262,18 @@ def merge_logs(current: Iterable[Dict[str, Any]], added: Iterable[Dict[str, Any]
     return sorted(merged.values(), key=_sort_key), len(merged) - before
 
 
+def rename_session(
+    log: List[Dict[str, Any]], ids: Iterable[str], kind: str, event: str, now: datetime
+) -> List[Dict[str, Any]]:
+    """Give these ends another kind and name."""
+    chosen = set(ids)
+    return [
+        {**{key: value for key, value in entry.items() if key not in ("kind", "event")}, **_session(kind, event),
+         "updated": now.isoformat(timespec="seconds")} if entry["id"] in chosen else entry
+        for entry in log
+    ]
+
+
 def upsert(log: List[Dict[str, Any]], entry: Dict[str, Any]) -> List[Dict[str, Any]]:
     """Save an end in time order, replacing the earlier version when it was edited."""
     return sorted([*(item for item in log if item["id"] != entry["id"]), entry], key=_sort_key)
@@ -273,6 +295,8 @@ def clean_reviews(raw: Any) -> List[Dict[str, Any]]:
             "ts": stamp.isoformat(timespec="seconds"),
             "about": _words(item.get("about")),
             "topic": _words(item.get("topic"), 40),
+            # The first end of the session it is about; missing when it covers a longer time.
+            **({"session": _words(item["session"], 40)} if _words(item.get("session")) else {}),
             **{name: _words(item.get(name), 2400) for name in ("title", "summary", "cue", "check")},
             "plan": [_words(step, 900) for step in plan[:4] if _words(step)],
             "pages": _words(item.get("pages"), 80),
@@ -291,7 +315,7 @@ def export_log_csv(log: List[Dict[str, Any]]) -> str:
     writer = csv.writer(buffer)
     writer.writerow(
         ["time", "distance_m", "target_face", "bow", "arrows", "scores", "total", "average", "x_count",
-         "spread_cm", "offset_x_cm", "offset_y_cm", "diagnosis", "feeling", "note", "advice"]
+         "spread_cm", "offset_x_cm", "offset_y_cm", "diagnosis", "feeling", "note", "advice", "kind", "event"]
     )
     for entry in log:
         scoring, metrics = entry["scoring"], entry["metrics"]
@@ -300,6 +324,6 @@ def export_log_csv(log: List[Dict[str, Any]]) -> str:
              " ".join(scoring["labels"]), scoring["total"], round(scoring["avg"], 2), scoring["x_count"],
              metrics.get("spread_cm"), metrics.get("offset_x_cm"), metrics.get("offset_y_cm"),
              entry["advice"]["diagnosis"]["key"] or "", entry["self_report"], _plain(entry.get("note")),
-             _plain(entry["advice"]["single_cue"])]
+             _plain(entry["advice"]["single_cue"]), entry.get("kind", "practice"), _plain(entry.get("event"))]
         )
     return buffer.getvalue()

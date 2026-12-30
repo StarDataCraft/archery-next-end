@@ -17,7 +17,18 @@ from ..insights import MIN_ENDS, analyze_history, conditions
 from ..llm import MAX_QUESTION, LLMError
 from ..photo import MAX_ARROWS, PhotoError, analyze_photo, clean_points, decode_photo
 from ..scoring import score_end
-from ..state import NUMBER_LIMITS, SELF_REPORTS, local_now, parse_time, resume, start_new_end
+from ..sessions import KINDS
+from ..state import (
+    NUMBER_LIMITS,
+    SELF_REPORTS,
+    blank_end,
+    current_event,
+    local_now,
+    parse_time,
+    resume,
+    set_event,
+    start_new_end,
+)
 from ..storage import make_log_entry, new_id, seen_cues, upsert
 from ..sync import keep_photo
 from ..target_face import TARGET_FACES, face_svg, get_face
@@ -30,13 +41,14 @@ from .common import (
     names,
     offset_text,
     pin_move,
+    plain,
     scorecard,
     settings,
     tr,
 )
 
 logger = logging.getLogger(__name__)
-SOURCES = ("photo", "manual")
+SOURCES = ("photo", "batch", "manual")  # one end, a whole session at once, or marks without a photo
 PAIN_WORDS = ("疼", "痛", "pain", "hurt", "ache")
 
 
@@ -44,12 +56,12 @@ def _end() -> Dict[str, Any]:
     return st.session_state["end"]
 
 
-def _slots(end: Dict[str, Any]) -> int:
+def slots_of(end: Dict[str, Any]) -> int:
     return max(int(settings()["arrows"]), len(end["points"]))
 
 
-def _misses(end: Dict[str, Any]) -> int:
-    return _slots(end) - len(end["points"]) if end["rest_missed"] else 0
+def misses_of(end: Dict[str, Any]) -> int:
+    return slots_of(end) - len(end["points"]) if end["rest_missed"] else 0
 
 
 def _time(end: Dict[str, Any]) -> Any:
@@ -71,7 +83,7 @@ def _calculated(end: Dict[str, Any]) -> Dict[str, Any]:
         face_key=chosen["target_face"],
         distance_m=chosen["distance_m"],
         lang=chosen["language"],
-        misses=_misses(end),
+        misses=misses_of(end),
         shaft_mm=chosen["shaft_mm"],
         sight_cm=chosen["sight_cm"],
         handedness=chosen["handedness"],
@@ -109,7 +121,10 @@ def _result(end: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def _log_end(end: Dict[str, Any], result: Dict[str, Any]) -> None:
-    chosen = settings()
+    chosen, event = settings(), current_event()
+    known = next((entry for entry in st.session_state["log"] if entry["id"] == end["id"]), None)
+    if known:  # it stays in its session, which may have been renamed meanwhile
+        event = {"kind": known.get("kind", "practice"), "name": known.get("event", "")}
     entry = make_log_entry(
         entry_id=end["id"],
         now=_time(end),
@@ -125,6 +140,8 @@ def _log_end(end: Dict[str, Any], result: Dict[str, Any]) -> None:
         view=end["transform"],
         saved=parse_time(end["saved"]),
         updated=local_now(),
+        kind=event["kind"],
+        event=event["name"],
     )
     st.session_state["log"] = upsert(st.session_state["log"], entry)
 
@@ -164,9 +181,47 @@ def _save() -> None:
     keep_photo(end["id"], end["photo"])
 
 
-def _save_and_next() -> None:
-    _save()
+def save_batch_end(end: Dict[str, Any]) -> None:
+    """Save one of several photos and take it off the overview."""
+    now = local_now().isoformat(timespec="seconds")
+    end.update(confirmed=True, ts=end["ts"] or now, saved=end["saved"] or now)
+    _log_end(end, _result(end))
+    keep_photo(end["id"], end["photo"])
+    state = st.session_state
+    state["batch"]["ends"] = [item for item in state["batch"]["ends"] if item["id"] != end["id"]]
+    state["batch_saved"].append(end["id"])
+
+
+def _open_next() -> None:
+    """On to the next photo with a doubt; back to the overview after the last."""
+    rest = still_open()
     start_new_end()
+    if rest:
+        st.session_state["end"] = rest[0]
+
+
+def still_open() -> list[Dict[str, Any]]:
+    """Photos with a doubt that follow this one."""
+    batch, current = st.session_state["batch"], _end()["id"]
+    return [item for item in batch["ends"] if item["id"] in batch.get("doubtful", ()) and item["id"] != current]
+
+
+def _save_checked() -> None:
+    save_batch_end(_end())
+    _open_next()
+
+
+def _drop() -> None:
+    """Leave this photo of several out."""
+    end, batch = _end(), st.session_state["batch"]
+    st.session_state["skipped"].append(end["token"])
+    batch["ends"] = [item for item in batch["ends"] if item["id"] != end["id"]]
+    _open_next()
+
+
+def in_batch(end: Dict[str, Any]) -> bool:
+    batch = st.session_state["batch"]
+    return bool(batch) and any(item is end for item in batch["ends"])
 
 
 def _skip() -> None:
@@ -174,11 +229,6 @@ def _skip() -> None:
     if _end()["token"]:
         st.session_state["skipped"].append(_end()["token"])
     start_new_end()
-
-
-def _skip_all() -> None:
-    st.session_state["skipped"].extend(_end()["left_tokens"])
-    _skip()
 
 
 def _set_time() -> None:
@@ -224,15 +274,35 @@ def _field(widget: Any, name: str, label: str, **options: Any) -> None:
 # ---- recording
 
 
-def _conditions() -> None:
-    chosen = settings()
+def _set_event() -> None:
+    state = st.session_state
+    set_event(state.get("w_event_kind") or "practice", state.get("w_event_name") or "")
+
+
+def event_fields() -> None:
+    """Practice or match, and what it is called."""
+    event = current_event()
+    st.session_state["w_event_kind"] = event["kind"]
+    st.segmented_control(tr("kind"), KINDS, key="w_event_kind", on_change=_set_event, width="stretch",
+                         format_func=names(KINDS, lambda key: tr(f"kind_{key}")))
+    st.session_state["w_event_name"] = event["name"]
+    st.text_input(tr("event_name"), key="w_event_name", on_change=_set_event, max_chars=60,
+                  placeholder=tr("event_name_example"))
+
+
+def conditions_menu(with_event: bool = True) -> None:
+    chosen, event = settings(), current_event()
     label = tr(
         "conditions",
         distance=chosen["distance_m"],
         face=face_name(chosen["target_face"]),
         arrows=chosen["arrows"],
     )
+    if with_event and (event["kind"] == "match" or event["name"]):
+        label = f"{plain(event['name']) or tr('kind_match')}  \n{label}"
     with st.popover(label, icon=":material/tune:", width="stretch"):
+        if with_event:
+            event_fields()
         bound(st.selectbox, "target_face", tr("target_face"), options=list(TARGET_FACES),
               format_func=names(TARGET_FACES, face_name))
         low, high = NUMBER_LIMITS["distance_m"]
@@ -241,7 +311,7 @@ def _conditions() -> None:
         bound(st.number_input, "arrows", tr("arrows"), min_value=low, max_value=high, step=1)
 
 
-def _load_photo(end: Dict[str, Any], sent: Dict[str, Any]) -> None:
+def load_photo(end: Dict[str, Any], sent: Dict[str, Any]) -> None:
     """Take over one photo from the browser's queue."""
     if not re.fullmatch(r"[0-9a-f]{12}", str(sent.get("id"))):
         return
@@ -314,7 +384,8 @@ def _editor(end: Dict[str, Any]) -> None:
         min_score=get_face(chosen["target_face"]).min_score,
         # More arrows may be in the photo than the usual number.
         max_points=min(MAX_ARROWS, max(int(chosen["arrows"]), end["found"], len(points))),
-        labels={name: tr(f"ed_{name}") for name in names},
+        labels={**{name: tr(f"ed_{name}") for name in names},
+                **({"full_hint": tr("ed_full_batch")} if in_batch(end) else {})},
         save_as=end["id"],
     )
     take_edits()
@@ -355,21 +426,36 @@ def _choose_source(end: Dict[str, Any]) -> None:
             st.caption(tr("cv_error_hint"))
         _skip_buttons(end)
         return
+    whole = end["source"] == "batch"
+    if whole:
+        event_fields()
+    sent = picker(end["id"], st.session_state["skipped"], whole)
+    if not sent:
+        return
+    load_photo(end, sent)
+    if whole or end["left"] or sent.get("many") is True:  # after a refresh the photos know it: the others are read first, then all are shown together
+        st.session_state["batch"] = {"ends": [] if end["error"] else [end], "arrows": settings()["arrows"],
+                                     "left": end["left"], "turn": new_id(), "failed": int(bool(end["error"])),
+                                     "notice": end["notice"]}
+        if end["error"]:
+            st.session_state["skipped"].append(end["token"])
+        st.session_state.update(end={**blank_end(), "source": "batch"}, batch_saved=[])
+    st.rerun()  # the picker makes room for the target
+
+
+def picker(turn: str, skipped: list[str], several: bool) -> Any:
     names_ = ("help", "choose", "camera", "preparing", "analyzing", "repeated", "unreadable", "full", "failed")
-    sent = photo_picker(
-        turn=end["id"], skipped=st.session_state["skipped"], labels={name: tr(f"pick_{name}") for name in names_}
-    )
-    if sent:
-        _load_photo(end, sent)
-        st.rerun()  # the picker makes room for the target
+    labels = {name: tr(f"pick_{name}") for name in names_}
+    if several:
+        labels.update(help=tr("pick_help_batch"), choose=tr("pick_choose_batch"))
+    return photo_picker(turn=turn, skipped=skipped, several=several, labels=labels)
 
 
 def _skip_buttons(end: Dict[str, Any]) -> None:
-    if not end["left"]:
-        st.button(tr("other_photo"), width="stretch", on_click=_skip)
+    if in_batch(end):
+        st.button(tr("skip_photo"), width="stretch", type="tertiary", on_click=_drop)
         return
-    st.button(tr("skip_photo"), width="stretch", on_click=_skip)
-    st.button(tr("skip_all", count=end["left"] + 1), width="stretch", type="tertiary", on_click=_skip_all)
+    st.button(tr("other_photo"), width="stretch", on_click=_skip)
 
 
 def _shot_at(end: Dict[str, Any]) -> None:
@@ -382,22 +468,26 @@ def _shot_at(end: Dict[str, Any]) -> None:
 
 
 def _record(end: Dict[str, Any]) -> None:
-    chosen = settings()
-    _conditions()
+    chosen, several = settings(), in_batch(end)
+    if several:
+        st.button(tr("back_to_batch"), icon=":material/arrow_back:", on_click=start_new_end)
+        waiting = len(still_open())
+        if waiting:
+            st.caption(tr("photos_left", count=waiting))
+    else:
+        conditions_menu(end["source"] != "batch")  # for several photos it is on the overview
     if end["photo"] is None:
         _choose_source(end)
     if end["source"] != "manual":
         if end["photo"] is None:
             return
-        if end["left"]:
-            st.caption(tr("photos_left", count=end["left"]))
-        if end["notice"]:
+        if end["notice"] and not several:
             st.caption(end["notice"])
         _photo_message(end)
     _editor(end)
 
     face = get_face(chosen["target_face"])
-    slots, misses = _slots(end), _misses(end)
+    slots, misses = slots_of(end), misses_of(end)
     missing = slots - len(end["points"])
     scoring = score_end([(p["x"], p["y"]) for p in end["points"]], face, shaft_mm=chosen["shaft_mm"], misses=misses)
     scorecard(scoring["labels"], slots, scoring["total"], scoring["avg"])
@@ -421,11 +511,8 @@ def _record(end: Dict[str, Any]) -> None:
     if end["photo"]:
         _shot_at(end)
     blocked = missing > 0 and not end["rest_missed"]
-    if end["left"]:
-        st.button(tr("save_next"), type="primary", width="stretch", on_click=_save_and_next, disabled=blocked)
-    st.button(
-        tr("save_end"), type="secondary" if end["left"] else "primary", width="stretch", on_click=_save, disabled=blocked
-    )
+    st.button(tr("save_end" if not several else "save_checked_next" if waiting else "save_checked"), type="primary", width="stretch", disabled=blocked,
+              on_click=_save_checked if several else _save)
     if end["photo"]:
         _skip_buttons(end)
     if end["debug"]:
@@ -554,7 +641,7 @@ def _review(end: Dict[str, Any]) -> None:
     if result["advice"]:
         _questions(end, result)
     backup_reminder()
-    st.button(tr("next_photo", count=end["left"]) if end["left"] else tr("next_end"), type="primary", width="stretch", on_click=start_new_end)
+    st.button(tr("next_end"), type="primary", width="stretch", on_click=start_new_end)
     st.button(tr("edit_end"), width="stretch", on_click=_edit)
 
 

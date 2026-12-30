@@ -16,6 +16,8 @@ TESTS = {
     "shape": "wider in one direction",
     "fliers": "repeated single stray arrows",
     "within_day": "change between the first and second half of a day",
+    "course": "scores or group size changing during the session",
+    "centres": "the group moving during the session",
 }
 
 
@@ -57,6 +59,13 @@ def _facts(result: Dict[str, Any], settings: Dict[str, Any], self_report: str) -
             "right": round(result["sight"]["pin_x_mm"], 1), "up": round(result["sight"]["pin_y_mm"], 1)
         }
     return facts
+
+
+# Where points were lost, in words for the model.
+LOST = {
+    "lost": "all", "misses": "arrows that missed the target", "fliers": "single stray arrows",
+    "centre": "the whole group sitting off centre", "spread": "size of the groups",
+}
 
 
 def _tendencies(history: Dict[str, Any]) -> Dict[str, Any]:
@@ -180,6 +189,18 @@ def summarize_history(
         ],
         "archer_felt": {SELF_REPORT_LABELS[key]["en"]: count for key, count in history["feelings"] if key in SELF_REPORT_LABELS},
     }
+    session = history.get("session")
+    if session:
+        facts.pop("average_per_arrow_by_day")
+        facts["session"] = {
+            "kind": "competition" if session.kind == "match" else "practice",
+            "score": session.total, "best_possible": 10 * session.arrows, "arrows": session.arrows,
+            "total_of_each_end": [entry["scoring"]["total"] for entry in session.ends],
+            "points_lost": {LOST[name]: value for name, value in history["lost"].items()},
+            "against_usual_practice": " ".join(describe(history["usual"], "en")),
+        }
+        if session.kind == "match":
+            facts["session"]["competitions_against_practice"] = " ".join(describe(history["gap"], "en"))
     written = [entry["note"] for entry in entries if entry.get("note")][-8:]
     lang = settings["language"]
     topics = {card: BOOK_CARDS[card]["title"].get(lang) or BOOK_CARDS[card]["title"]["en"] for card in history["topics"]}
@@ -188,11 +209,12 @@ def summarize_history(
         self_report=history["feelings"][0][0] if history["feelings"] else "none",
         focus=settings["focus"],
         bow=bow,
-        question=" ".join(written),
+        question=" ".join([*written, "focus" if session and session.kind == "match" else ""]),
         card_id=history["topics"][0],
         limit=11,
     )
     answer = write_summary(
-        config, budget, facts=facts, topics=topics, notes=notes, lang=lang, archer_notes=written
+        config, budget, facts=facts, topics=topics, notes=notes, lang=lang, archer_notes=written,
+        scope=facts["session"]["kind"] if session else "",
     )
     return {**answer, "pages": pages(answer["note_ids"])}

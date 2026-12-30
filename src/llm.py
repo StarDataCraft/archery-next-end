@@ -316,6 +316,7 @@ def write_summary(
     notes: Sequence[Note],
     lang: str,
     archer_notes: Sequence[str] = (),
+    scope: str = "",
 ) -> Dict[str, Any]:
     """What the recent days show, and one thing to practise next."""
     note_ids = {note.id for note in notes}
@@ -338,6 +339,11 @@ def write_summary(
 
     written = "\n".join(f"- {text.strip()[:MAX_QUESTION]}" for text in archer_notes if text.strip())
     options = "\n".join(f"- {key}: {label}" for key, label in topics.items())
+    about = (
+        f"This covers one {scope} session from its first end to its last. Write a review of it. One session proves "
+        "little: treat what was found as something to watch next time." if scope else
+        "This covers several ends, not one. Write a summary of the recent tendency."
+    )
     prompt = f"""NOTES
 {as_prompt(notes)}
 
@@ -350,14 +356,14 @@ ARCHER
 TOPICS (choose the one that fits FACTS and ARCHER best)
 {options}
 
-This covers several ends, not one. Write a summary of the recent tendency for the archer in {LANGUAGE_NAMES[lang]}.
+{about} Write it for the archer in {LANGUAGE_NAMES[lang]}.
 "not_seen" lists what was tested and not found: do not suggest that it is there. "too_little_data" lists what cannot be
 judged yet. What the archer wrote may explain a tendency; if it does, say how. Do not mention FACTS, NOTES or TOPICS.
 JSON keys:
 "topic": one key from TOPICS
 "note_ids": ids of the 1 to 4 NOTES you used
 "title": the main tendency in a few words
-"summary": two to four sentences on what the recent days show, with honest uncertainty
+"summary": two to four sentences on what {"this session shows and where its points went" if scope else "the recent days show"}, with honest uncertainty
 "cue": the one thing to think of while shooting in the coming days, one short sentence
 "plan": a list of 2 or 3 steps for the next practice days, each one or two sentences
 "check": how the archer can tell from the next saved ends whether it helps"""

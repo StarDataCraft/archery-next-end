@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from typing import Any, Callable, Dict, Iterable, Sequence
 
 import streamlit as st
@@ -79,6 +80,11 @@ def model_config() -> llm.LLMConfig | None:
         return llm.load_config({"llm": dict(st.secrets.get("llm") or {})})
     except Exception:  # no secrets file, or a malformed one: run without a model
         return None
+
+
+def plain(text: str) -> str:
+    """The archer's own words inside markdown, shown exactly as typed."""
+    return re.sub(r"([\\`*_{}\[\]()#+\-.!|<>~$:])", r"\\\1", text)
 
 
 def face_name(key: str) -> str:

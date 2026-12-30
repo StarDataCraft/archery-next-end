@@ -22,7 +22,8 @@ from .storage import clean_log, clean_reviews, merge_logs, new_id
 
 logger = logging.getLogger(__name__)
 RETRY_S = 20
-PHOTOS_AT_ONCE = 4
+PHOTOS_AT_ONCE = 4  # asked of the browser at one time
+SEND_S = 6.0  # the photos of a whole session are sent in one go, unless the connection is slow
 _CLEAN = {"log": clean_log, "reviews": clean_reviews}
 
 
@@ -43,7 +44,7 @@ def _forget_history() -> None:
     """Empty this session and tell the browser to do the same."""
     st.session_state.update(
         log=[], reviews=[], stored_log={}, stored_reviews={}, seen_log=set(), seen_reviews=set(), skipped=[],
-        draft=None, last_backup=None, end=blank_end(), wipe=new_id(), thumbs={}, open_end=None, photo_outbox={},
+        draft=None, last_backup=None, batch=None, batch_saved=[], open_session=None, end=blank_end(), wipe=new_id(), thumbs={}, open_end=None, photo_outbox={},
     )
 
 
@@ -127,6 +128,7 @@ def push(cloud: Cloud, *, now: bool = False) -> None:
         return
     account = state["account"]["id"]
     put, delete = _changes()
+    end_at = time.monotonic() + SEND_S
     settings = dict(state["settings"]) if state["settings"] != state["cloud_settings"] else None
     try:
         if any(put.values()) or any(delete.values()) or settings is not None:
@@ -136,7 +138,9 @@ def push(cloud: Cloud, *, now: bool = False) -> None:
             if settings is not None:
                 state["cloud_settings"] = settings
             state["cloud_photos"] -= set(delete["log"])
-        for item_id, copies in list(state["photo_outbox"].items())[:PHOTOS_AT_ONCE]:
+        for item_id, copies in list(state["photo_outbox"].items()):
+            if time.monotonic() > end_at:
+                break
             _send_photo(cloud, account, item_id, copies)
         if state["cloud_problem"] != "cloud_full":
             state["cloud_problem"] = None
