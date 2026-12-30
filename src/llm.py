@@ -29,7 +29,7 @@ PROVIDERS = {"generativelanguage.googleapis.com": "Google Gemini", "api.groq.com
 TIMEOUT_S = 25  # for the whole answer
 SLOW_S = 6  # after this the next model is asked as well
 DEFAULT_DAILY_LIMIT = 300
-LANGUAGE_NAMES = {"ja": "Japanese", "en": "English", "zh": "Simplified Chinese"}
+LANGUAGE_NAMES = {"ja": "Japanese", "en": "English", "zh": "Simplified Chinese (an end of arrows is 组, never 端)"}
 MAX_QUESTION = 300
 
 
