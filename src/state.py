@@ -13,6 +13,7 @@ import streamlit as st
 from .analysis import DEFAULT_SIGHT_CM
 from .coach import FOCUS_CARDS
 from .photo import clean_points
+from .plan import clean_batch
 from .rounds import ROUNDS, Stage
 from .scoring import DEFAULT_SHAFT_MM, clean_labels
 from .storage import clean_log, clean_reviews, merge_logs, new_id
@@ -39,6 +40,8 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     "coach_mode": "ai",  # falls back to "book" when no model is configured
     "focus": [],
     # What is being recorded. ``day`` is when it was chosen: a match does not go on next week.
+    # Photos chosen together that are not all saved yet, so that a refresh does not mix up their parts.
+    "batch": {},
     "event": {"kind": "practice", "name": "", "round": "", "day": ""},
 }
 _CHOICES = {
@@ -70,6 +73,9 @@ def blank_end() -> Dict[str, Any]:
         "unsure": [],
         "quality": None,
         "debug": {},
+        "read": None,  # all marks of the photo with their scores, to cut to another number of arrows
+        "auto": None,  # the points as they came from the photo
+        "seg": None,  # its own conditions, when several photos are not all of one kind
         "points": [],
         "called": None,  # the scores as called at the target, when they are not the calculated ones
         "transform": [0.0, 0.0, 1.0],
@@ -95,6 +101,8 @@ def clean_settings(raw: Any) -> Dict[str, Any]:
                 settings[key] = type(DEFAULT_SETTINGS[key])(value)
         elif key == "focus" and isinstance(value, list):
             settings[key] = [item for item in value if isinstance(item, str) and item in FOCUS_CARDS]
+        elif key == "batch":
+            settings[key] = clean_batch(value)
         elif key == "event" and isinstance(value, dict):
             settings[key] = {
                 "kind": "match" if value.get("kind") == "match" else "practice",
@@ -108,6 +116,20 @@ def current_event() -> Dict[str, str]:
     """Kind and name for the ends recorded now."""
     event = {**DEFAULT_SETTINGS["event"], **st.session_state["settings"]["event"]}
     return event if event["day"] == local_now().date().isoformat() else deepcopy(DEFAULT_SETTINGS["event"])
+
+
+def conditions_for(end: Dict[str, Any]) -> Dict[str, Any]:
+    """The settings, with the conditions of this end where it has its own."""
+    chosen, own = st.session_state["settings"], end.get("seg")
+    return {**chosen, **{name: own[name] for name in ("distance_m", "target_face", "arrows")}} if own else chosen
+
+
+def event_for(end: Dict[str, Any]) -> Dict[str, str]:
+    event, own = current_event(), end.get("seg")
+    if not own:
+        return event
+    return {**event, "round": own["round"], "name": event["name"] if own["name"] is None else own["name"],
+            "kind": "match" if own["round"] == "match" else event["kind"]}
 
 
 def set_event(kind: str, name: str, round_key: str = "") -> None:

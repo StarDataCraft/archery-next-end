@@ -12,10 +12,11 @@ import streamlit as st
 
 from ..advisor import ask_coach, pages, tailored_advice, with_model
 from ..analysis import analyze_end
-from ..components import photo_picker, target_editor
+from ..components import photo_picker, photo_waiting, target_editor
 from ..insights import MIN_ENDS, analyze_history, conditions
 from ..llm import MAX_QUESTION, LLMError
 from ..photo import MAX_ARROWS, PhotoError, analyze_photo, clean_points, decode_photo
+from ..plan import READ_ARROWS
 from ..rounds import MATCH_ARROWS, ROUNDS, Card, card_of, duel, next_stage, split_cards
 from ..scoring import called, score_end
 from ..sessions import KINDS
@@ -23,7 +24,9 @@ from ..state import (
     NUMBER_LIMITS,
     SELF_REPORTS,
     blank_end,
+    conditions_for,
     current_event,
+    event_for,
     local_now,
     parse_time,
     resume,
@@ -61,7 +64,7 @@ def _end() -> Dict[str, Any]:
 
 
 def slots_of(end: Dict[str, Any]) -> int:
-    return max(int(settings()["arrows"]), len(end["points"]), len(end["called"] or ()))
+    return max(int(conditions_for(end)["arrows"]), len(end["points"]), len(end["called"] or ()))
 
 
 def misses_of(end: Dict[str, Any]) -> int:
@@ -72,7 +75,7 @@ def score_of(end: Dict[str, Any]) -> Dict[str, Any]:
     """What this end counts: as called at the target, else as calculated from the marks."""
     if end["called"]:
         return called(end["called"], len(end["points"]))
-    chosen = settings()
+    chosen = conditions_for(end)
     return score_end([(p["x"], p["y"]) for p in end["points"]], get_face(chosen["target_face"]),
                      shaft_mm=chosen["shaft_mm"], misses=misses_of(end), bow=chosen["bow"])
 
@@ -89,7 +92,7 @@ def _before(end: Dict[str, Any]) -> list[Dict[str, Any]]:
 
 
 def _calculated(end: Dict[str, Any]) -> Dict[str, Any]:
-    chosen = settings()
+    chosen = conditions_for(end)
     log = _before(end)
     result = analyze_end(
         end["points"],
@@ -120,7 +123,7 @@ def _report(end: Dict[str, Any]) -> str:
 
 
 def _answer_key(end: Dict[str, Any]) -> list[Any]:
-    chosen = settings()
+    chosen = conditions_for(end)
     return [end["rev"], end["ts"], end["self_report"], end["archer_note"], end["rest_missed"], end["called"], list(chosen["focus"]),
             *(chosen[key] for key in ("language", "bow", "handedness", "target_face", "distance_m", "coach_mode",
                                       "shaft_mm", "sight_cm"))]
@@ -135,7 +138,7 @@ def _result(end: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def _log_end(end: Dict[str, Any], result: Dict[str, Any]) -> None:
-    chosen, event = settings(), current_event()
+    chosen, event = conditions_for(end), event_for(end)
     known = next((entry for entry in st.session_state["log"] if entry["id"] == end["id"]), None)
     if known:  # it stays in its session, which may have been renamed meanwhile
         event = {"kind": known.get("kind", "practice"), "name": known.get("event", ""), "round": known.get("round", "")}
@@ -387,10 +390,13 @@ def load_photo(end: Dict[str, Any], sent: Dict[str, Any]) -> None:
         notice=str(sent.get("message") or ""), error=None,
         ts=(taken if taken and taken <= now else now).isoformat(timespec="seconds"),
     )
+    arrows = int(settings()["arrows"])
+    if end["source"] == "batch":  # which ends had three arrows is only known when all are there
+        arrows = max(arrows, READ_ARROWS, (st.session_state["batch"] or {}).get("arrows", 0))
     try:
         with st.spinner(tr("processing_photo")):
             data = base64.b64decode(str(sent.get("data")).partition(",")[2], validate=True)
-            photo = analyze_photo(decode_photo(io.BytesIO(data)), int(settings()["arrows"]))
+            photo = analyze_photo(decode_photo(io.BytesIO(data)), arrows)
     except PhotoError as exc:
         end["error"] = exc.args[0]
         return
@@ -401,14 +407,15 @@ def load_photo(end: Dict[str, Any], sent: Dict[str, Any]) -> None:
         logger.exception("Target photo analysis failed")
         end["error"] = "cv_error"
         return
+    draft = st.session_state["draft"]
     end.update(
         photo=photo.data_url, points=photo.points, found=len(photo.points),
         face_found=photo.face_found, unsure=photo.unsure, quality=photo.quality, debug=photo.debug,
+        read={"points": photo.points, "scores": photo.scores, "arrows": arrows}, auto=photo.points,
     )
-    draft = st.session_state["draft"]
     if draft and draft.get("id") == end["id"]:  # a refresh interrupted this one
-        st.session_state["draft"] = None
         resume(end, draft)
+        st.session_state["draft"] = None
 
 
 def _photo_message(end: Dict[str, Any]) -> None:
@@ -420,7 +427,7 @@ def _photo_message(end: Dict[str, Any]) -> None:
         message = tr("found_shafts", count=end["found"])
         if end["unsure"]:
             message += tr("found_unsure", arrows=", ".join(str(index + 1) for index in end["unsure"]))
-        missing = int(settings()["arrows"]) - end["found"]
+        missing = int(conditions_for(end)["arrows"]) - end["found"]
         if missing > 0:
             message += tr("found_short", count=missing)
         st.info(message)
@@ -433,7 +440,7 @@ def _photo_message(end: Dict[str, Any]) -> None:
 
 
 def _editor(end: Dict[str, Any]) -> None:
-    chosen = settings()
+    chosen = conditions_for(end)
     names = ("photo", "face", "zoom", "full", "undo", "remove", "align", "done", "smaller", "bigger",
              "tap_hint", "align_hint", "full_hint", "aria")
     if end.get("start_rev") != end["rev"]:
@@ -502,17 +509,24 @@ def _choose_source(end: Dict[str, Any]) -> None:
     sent = picker(end["id"], st.session_state["skipped"], whole)
     if not sent:
         return
-    load_photo(end, sent)
     # After a refresh the photos know that they belong together. The others are
     # read first, then all are shown side by side.
-    if whole or end["left"] or sent.get("many") is True:
-        st.session_state["batch"] = {"ends": [] if end["error"] else [end], "arrows": settings()["arrows"],
-                                     "left": end["left"], "turn": new_id(), "failed": int(bool(end["error"])),
-                                     "notice": end["notice"]}
-        if end["error"]:
-            st.session_state["skipped"].append(end["token"])
-        st.session_state.update(end={**blank_end(), "source": "batch"}, batch_saved=[])
-    st.rerun()  # the picker makes room for the target
+    if not (whole or sent.get("many") is True or sent.get("tokens")):
+        load_photo(end, sent)
+        st.rerun()  # the picker makes room for the target
+    # Any tap on the page can end this run at the next Streamlit call. So nothing
+    # is kept before the batch is complete; then the browser simply sends it again.
+    first = {**blank_end(), "source": "batch"}
+    load_photo(first, sent)
+    if not first["token"]:
+        return
+    failed = bool(first["error"])
+    if failed:
+        st.session_state["skipped"].append(first["token"])
+    batch = {"ends": [] if failed else [first], "arrows": first["read"]["arrows"] if first["read"] else READ_ARROWS,
+             "left": first["left"], "turn": new_id(), "failed": int(failed), "notice": first["notice"]}
+    st.session_state.update(batch_saved=[], end={**blank_end(), "source": "batch"}, batch=batch)
+    st.rerun()
 
 
 def picker(turn: str, skipped: list[str], several: bool, expecting: bool = False) -> Any:
@@ -520,7 +534,13 @@ def picker(turn: str, skipped: list[str], several: bool, expecting: bool = False
     labels = {name: tr(f"pick_{name}") for name in names_}
     if several:
         labels.update(help=tr("pick_help_batch"), choose=tr("pick_choose_batch"))
-    return photo_picker(turn=turn, skipped=skipped, several=several, expecting=expecting, labels=labels)
+    # A photo handed over in the moment of another rerun gets lost, and both sides
+    # would wait for ever. So every run without one asks again; what arrives twice
+    # is recognised by its id.
+    state = st.session_state
+    if not photo_waiting():
+        state["picker_run"] = state.get("picker_run", 0) + 1
+    return photo_picker(turn=f"{turn}.{state.get('picker_run', 0)}", skipped=skipped, several=several, expecting=expecting, labels=labels)
 
 
 def _skip_buttons(end: Dict[str, Any]) -> None:
@@ -540,12 +560,15 @@ def _shot_at(end: Dict[str, Any]) -> None:
 
 
 def _record(end: Dict[str, Any]) -> None:
-    chosen, several = settings(), in_batch(end)
+    chosen, several = conditions_for(end), in_batch(end)
     if several:
         st.button(tr("back_to_batch"), icon=":material/arrow_back:", on_click=start_new_end)
         waiting = len(still_open())
         if waiting:
             st.caption(tr("photos_left", count=waiting))
+        why = dict(st.session_state["batch"].get("doubtful") or {}).get(end["id"], ())
+        if tr("doubt_same") in why:
+            st.warning(f"{tr('doubt_same')}  \n{tr('doubt_same_help')}")
     else:
         conditions_menu(end["source"] != "batch")  # for several photos it is on the overview
     if end["photo"] is None:
@@ -624,7 +647,7 @@ def _correct(end: Dict[str, Any], labels: list[str], slots: int) -> None:
     # Arrows without a mark start as misses; one that bounced off gets its value here.
     start = [*labels, *["M"] * (slots - len(labels))]
     typed = score_pad(key="correct_pad", rev=f"{end['rev']}_{len(end['points'])}_{slots}", labels=start, slots=slots,
-                      face_key=settings()["target_face"], fixed=True)
+                      face_key=conditions_for(end)["target_face"], fixed=True)
     if typed is not None and typed != end["called"] and len(typed) == slots:
         end["called"] = typed
         st.rerun()

@@ -5,12 +5,13 @@ import csv
 import io
 import math
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
 from .evidence import entry_points
 from .rounds import ROUNDS
 from .scoring import called as called_scoring
+from .scoring import label_score, score_end
 from .target_face import CANON_SIZE, DEFAULT_FACE, get_face
 
 SCHEMA = 3
@@ -288,6 +289,46 @@ def change_end(log: List[Dict[str, Any]], entry_id: str, now: datetime, **fields
             entry["updated"] = now.isoformat(timespec="seconds")
         changed.append(entry)
     return changed
+
+
+def restage(entry: Dict[str, Any], own: Dict[str, Any], shaft_mm: float, now: datetime) -> Dict[str, Any]:
+    """The same end at another distance or face, or on another card.
+
+    The marks stay where they are on the face. Only arrows touching a line can
+    change their value, because the shaft is wider on a smaller face.
+    """
+    if all(entry.get(name, "practice" if name == "kind" else "") == own[name] for name in ("distance_m", "target_face", "round", "event", "kind")):
+        return entry
+    before, after = get_face(entry["target_face"]), get_face(own["target_face"])
+    moved = {**{key: value for key, value in entry.items() if key not in ("kind", "event", "round")},
+             "distance_m": own["distance_m"], "target_face": own["target_face"], "updated": now.isoformat(timespec="seconds"),
+             **_session(own["kind"], own["event"]), **_match({"round": own["round"]})}
+    if before.key != after.key:
+        moved["metrics"] = {name: value and round(value * after.cm_per_px / before.cm_per_px, 2)
+                            for name, value in entry["metrics"].items()}
+        if entry["points"] and not entry.get("called"):
+            scoring = score_end([(p["x"], p["y"]) for p in entry["points"]], after, shaft_mm=shaft_mm,
+                                misses=entry["scoring"]["misses"], bow=entry["bow"])
+            moved["scoring"] = {name: scoring[name] for name in entry["scoring"]}
+    return moved
+
+
+def add_scores(log: List[Dict[str, Any]], near: Dict[str, Any], before: bool, labels: Sequence[str], now: datetime) -> List[Dict[str, Any]]:
+    """An end without a photo, right after (or ``before``) one that is there."""
+    second = timedelta(seconds=1)
+    stamp = datetime.fromisoformat(near["ts"]) + (-second if before else second)
+    # Photos without a time lie one second apart: the ones after it make room.
+    log, taken = list(log), stamp
+    for index, item in enumerate(log):
+        if item["id"] != near["id"] and not before and datetime.fromisoformat(item["ts"]) == taken:
+            taken += second
+            log[index] = {**item, "ts": taken.isoformat(timespec="seconds"), "updated": now.isoformat(timespec="seconds")}
+    entry = {
+        **{name: near[name] for name in ("distance_m", "target_face", "bow", "kind", "event", "round", "handedness") if name in near},
+        "id": new_id(), "ts": stamp.isoformat(), "saved": now.isoformat(), "updated": now.isoformat(), "points": [],
+        "called": True, "scoring": {"labels": list(labels), "scores": [label_score(label) for label in labels]},
+    }
+    return upsert(log, clean_log([entry])[0])
 
 
 def call_scores(log: List[Dict[str, Any]], entry_id: str, labels: Sequence[str], now: datetime) -> List[Dict[str, Any]]:

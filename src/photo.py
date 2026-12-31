@@ -35,6 +35,7 @@ class PhotoAnalysis:
     unsure: List[int] = field(default_factory=list)  # indexes of points to double-check
     quality: Dict[str, Any] = field(default_factory=dict)
     debug: Dict[str, Any] = field(default_factory=dict)
+    scores: List[float] = field(default_factory=list)  # one for each point
 
 
 def decode_photo(file) -> np.ndarray:
@@ -142,6 +143,7 @@ def analyze_photo(img_rgb: np.ndarray, arrows_shot: int = MAX_ARROWS) -> PhotoAn
         points=points,
         face_found=True,
         unsure=[index for index, (_, _, score) in enumerate(arrows) if score < SURE],
+        scores=[float(score) for _, _, score in arrows],
         quality={"score": 0.9 - 0.25 * len(flags), "flags": flags},
         debug={
             "faces_in_photo": len(faces),

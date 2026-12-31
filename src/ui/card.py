@@ -28,6 +28,14 @@ def title(card: Card) -> str:
     return f"{text} ({card.number})" if card.number > 1 else text
 
 
+def long_title(card: Card) -> str:
+    """Also the round, where several cards have the same name."""
+    text = title(card)
+    if card.name and card.round and card.round != "match":
+        text += "  " + tr(f"round_{card.round}")
+    return f"{card.date}  {text}"
+
+
 # ---- drawing
 
 

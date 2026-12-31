@@ -8,3 +8,5 @@
 .line { display: flex; justify-content: space-between; gap: 6px; margin-top: 4px; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .scores { min-width: 0; overflow-wrap: anywhere; }
 .note { margin-top: 2px; font-size: 14px; line-height: 1.35; color: #9A3412; }
+.shot { position: relative; }
+.label { position: absolute; left: 6px; top: 6px; padding: 1px 7px; border-radius: 4px; background: #16242D; color: #fff; font-size: 14px; font-weight: 600; white-space: pre; font-variant-numeric: tabular-nums; }

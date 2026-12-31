@@ -45,7 +45,7 @@ async function waiting(skipped) {
 
 function createPicker(root) {
   const status = root.querySelector(".status"), inputs = [...root.querySelectorAll("input")];
-  const picker = { data: null, send: null, busy: false, turn: null };
+  const picker = { data: null, send: null, busy: false, turn: null, adding: false };
   const busy = (on) => { picker.busy = on; root.classList.toggle("busy", on); inputs.forEach((i) => { i.disabled = on; }); };
   const say = (text) => { status.textContent = text; };
 
@@ -68,6 +68,7 @@ function createPicker(root) {
   async function add(files) {
     if (!files.length || picker.busy) return;
     busy(true);
+    picker.adding = true;
     const L = picker.data.labels, known = new Set(await readKeys("log").catch(() => []));
     let repeated = 0, unreadable = 0, full = false;
     for (const [index, file] of files.entries()) {
@@ -93,13 +94,14 @@ function createPicker(root) {
     if (repeated) notes.push(L.repeated.replace("{n}", repeated));
     if (unreadable) notes.push(L.unreadable.replace("{n}", unreadable));
     if (full) notes.push(L.full);
+    picker.adding = false;
     await handNext(notes.join(" "));
   }
 
   inputs.forEach((input) => input.addEventListener("change", () => {
     const files = [...input.files];
     input.value = "";
-    add(files).catch(() => { busy(false); say(picker.data.labels.failed); });
+    add(files).catch(() => { picker.adding = false; busy(false); say(picker.data.labels.failed); });
   }));
 
   picker.update = (data, send) => {
@@ -111,6 +113,7 @@ function createPicker(root) {
     inputs[1].parentElement.hidden = data.several;
     if (picker.turn !== data.turn) { // a new end: continue with the photos that wait
       picker.turn = data.turn;
+      if (picker.adding) return; // half of the photos would look like all of them
       handNext().catch(() => { busy(false); if (data.expecting) send("photo", { none: true }); });
     }
   };

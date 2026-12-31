@@ -1162,9 +1162,9 @@ TEXT = {
         "zh": "看一眼圆圈是不是都套在箭上，橙色圈是程序不太确定的。哪张不对，点开就能改。",
     },
     "batch_save": {
-        "ja": "問題のない {count} エンドを保存",
-        "en": "Save all clear ends ({count})",
-        "zh": "保存没有疑问的 {count} 组",
+        "ja": "問題のない {count} エンドの点数を確定",
+        "en": "Confirm the scores of all clear ends ({count})",
+        "zh": "确认没有疑问的 {count} 组，记入成绩单",
     },
     "batch_sum": {
         "ja": "合計 {total} / {best} 点",
@@ -1462,9 +1462,9 @@ TEXT = {
         "zh": "整场",
     },
     "pick_help_batch": {
-        "ja": "練習や試合の写真を、1 エンド 1 枚でまとめて選びます。全部を解析してから一覧で確認し、最後にスコアシートと全体の分析が出ます。",
-        "en": "Choose all photos of a practice or match, one per end. They are read first, then you check them side by side, and finally you get the score sheet and the analysis of the whole session.",
-        "zh": "把一场练习或比赛的照片一次选进来，每组一张。先全部分析，再放在一起给你核对，最后给出成绩单和整场分析。",
+        "ja": "練習や試合の写真を、1 エンド 1 枚でまとめて選びます。距離が変わったり、途中からマッチになったりしても一度に選べます。解析のあと一覧で確認すると、スコアカードが自動でできます。",
+        "en": "Choose all photos of a practice or match at once, one per end, also when the distance changes or matches follow. After reading them you check them side by side, and the score cards are made for you.",
+        "zh": "把一场练习或比赛的照片一次全选进来，每组一张。中途换距离、后面接淘汰赛，也可以一起传。分析完给你核对，确认后自动生成成绩单。",
     },
     "pick_choose_batch": {
         "ja": "写真をまとめて選ぶ",
@@ -1507,9 +1507,9 @@ TEXT = {
         "zh": "哪天射的",
     },
     "batch_arrows": {
-        "ja": "{times} 枚で矢が {count} 本見つかりましたが、設定は {arrows} 本です。1 エンドが {count} 本なら、上の設定を変えるともう一度解析します。",
-        "en": "{times} photos show {count} arrows, but {arrows} are set. If your ends have {count} arrows, change it above and the photos are read again.",
-        "zh": "有 {times} 张照片里找到 {count} 支箭，现在设的是每组 {arrows} 支。如果你每组就是 {count} 支，在上面改一下，会重新分析。",
+        "ja": "{times} 枚以上で矢が {count} 本見えますが、設定は {arrows} 本です。",
+        "en": "At least {times} photos show {count} arrows, but {arrows} are expected.",
+        "zh": "至少有 {times} 张照片看起来是 {count} 支箭，现在按 {arrows} 支算。",
     },
     "session_delete": {
         "ja": "この回を削除",
@@ -1801,11 +1801,6 @@ TEXT = {
         "en": "It is a tie: one arrow each decides. With the same value the one closer to the centre wins.",
         "zh": "打平了，各加射一箭决胜。分数一样时，离中心近的赢。",
     },
-    "batch_too_many": {
-        "ja": "このラウンドの {distance} m は {planned} エンドですが、写真は {ends} 枚あります。残りは次のスコアカードに入ります。距離ごとに分けて選んでください。",
-        "en": "The round has {planned} ends at {distance} m, but there are {ends} photos. The rest goes on another card. Choose the photos of one distance at a time.",
-        "zh": "这一轮 {distance} 米只有 {planned} 组，这里有 {ends} 张照片，多出来的会记到另一张成绩单。不同距离请分开传。",
-    },
     "session_only_scores": {
         "ja": "この距離は点数だけの記録です。矢の位置がないので、かたよりや散らばりは分かりません。",
         "en": "Only scores were recorded here. Without arrow positions there is nothing to say about offset or group size.",
@@ -1870,6 +1865,101 @@ TEXT = {
         "ja": "{count} 射",
         "en": "{count} arrows",
         "zh": "每组 {count} 箭",
+    },
+    "match_name": {
+        "ja": "マッチ",
+        "en": "Match",
+        "zh": "淘汰赛",
+    },
+    "parts_title": {
+        "ja": "写真の区分",
+        "en": "What the photos show",
+        "zh": "这批照片分成几段",
+    },
+    "parts_help": {
+        "ja": "撮影順に自動で分けました。番号は写真の左上と同じです。違うところは開いて直してください。",
+        "en": "Split automatically in the order they were taken. The numbers are the ones on the photos. Open a part to correct it.",
+        "zh": "按拍摄顺序自动分的，编号和照片左上角一致。不对的点开改。",
+    },
+    "part_span": {
+        "ja": "{first}〜{last} 番",
+        "en": "{first} to {last}",
+        "zh": "第 {first}–{last} 张",
+    },
+    "part_empty": {
+        "ja": "0 枚",
+        "en": "No photos",
+        "zh": "没有照片",
+    },
+    "part_count": {
+        "ja": "この区分のエンド数",
+        "en": "Ends in this part",
+        "zh": "这一段有几组",
+    },
+    "part_split": {
+        "ja": "いろいろな距離や種目が混ざっている",
+        "en": "These photos are not all of one kind",
+        "zh": "这批照片不止一种距离或赛制",
+    },
+    "part_add": {
+        "ja": "区分を増やす",
+        "en": "Add a part",
+        "zh": "再分一段",
+    },
+    "part_remove": {
+        "ja": "この区分をなくす",
+        "en": "Remove this part",
+        "zh": "去掉这一段",
+    },
+    "batch_arrows_set": {
+        "ja": "1 エンド {count} 射にする",
+        "en": "Change to {count} arrows an end",
+        "zh": "改成每组 {count} 箭",
+    },
+    "duel_fill": {
+        "ja": "相手の点数が未入力",
+        "en": "opponent's totals missing",
+        "zh": "还没填对手分数",
+    },
+    "duel_unfinished": {
+        "ja": "途中",
+        "en": "not finished",
+        "zh": "还没打完",
+    },
+    "add_end": {
+        "ja": "写真のないエンドを追加",
+        "en": "Add an end without a photo",
+        "zh": "补记一组（没拍照）",
+    },
+    "add_end_help": {
+        "ja": "撮り忘れたエンドの点数を入れます。",
+        "en": "For an end that was not photographed.",
+        "zh": "漏拍的一组，在这里直接输入分数。",
+    },
+    "add_end_where": {
+        "ja": "どこに入れるか",
+        "en": "Where it belongs",
+        "zh": "放在哪里",
+    },
+    "add_end_first": {
+        "ja": "いちばん最初",
+        "en": "At the very beginning",
+        "zh": "最前面",
+    },
+    "add_end_after": {
+        "ja": "{number} エンド目の後（{distance} m：{scores}）",
+        "en": "After end {number} ({distance} m: {scores})",
+        "zh": "第 {number} 组之后（{distance} 米：{scores}）",
+    },
+    "part_one": {
+        "ja": "{number} 番",
+        "en": "{number}",
+        "zh": "第 {number} 张",
+    },
+    "doubt_same_help": {
+        "ja": "同じエンドなら「この写真を飛ばす」を選んでください。保存すると 1 エンド多くなります。",
+        "en": "If it is the same end, skip this photo. Saving it would count one end too many.",
+        "zh": "如果确实是同一组，请点下面的“跳过这张”。保存的话会多记一组。",
     },
 }
 
