@@ -7,7 +7,9 @@ export default function ({ parentElement, data }) {
   root.__svg = data.svg;
   sheet.innerHTML = data.svg; // built by the app with every text escaped
   button.textContent = data.labels.save;
+  button.hidden = !data.labels.save;
   note.textContent = "";
+  if (button.hidden) return; // the short board is only looked at
   // Ready before the tap: phones only open the share sheet right after one.
   const picture = new Promise((done, fail) => {
     const image = new Image();

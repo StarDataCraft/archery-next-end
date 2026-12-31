@@ -554,6 +554,8 @@ def _record(end: Dict[str, Any]) -> None:
         _progress()
     if end["source"] not in ("manual", "score"):
         if end["photo"] is None:
+            if end["source"] == "photo":
+                _board_now()
             return
         if end["notice"] and not several:
             st.caption(end["notice"])
@@ -581,24 +583,28 @@ def _record(end: Dict[str, Any]) -> None:
         _field(st.toggle, "rest_missed", tr("rest_missed", count=missing))
     if not only_score:
         _correct(end, scoring["labels"], slots)
-
-    _field(
-        st.selectbox, "self_report", tr("end_self_report"), options=SELF_REPORTS,
-        format_func=names(SELF_REPORTS, lambda key: tr(f"self_{key}")), help=tr("end_self_report_help"),
-    )
-    model = model_coach()
-    _field(
-        st.text_input, "archer_note", tr("archer_note"), max_chars=MAX_QUESTION, placeholder=tr("archer_note_example")
-    )
-    if model:
-        st.caption(tr("ai_privacy", provider=model[0].provider))
+        # These are for the advice, which scores alone do not get.
+        _field(
+            st.selectbox, "self_report", tr("end_self_report"), options=SELF_REPORTS,
+            format_func=names(SELF_REPORTS, lambda key: tr(f"self_{key}")), help=tr("end_self_report_help"),
+        )
+        model = model_coach()
+        _field(
+            st.text_input, "archer_note", tr("archer_note"), max_chars=MAX_QUESTION, placeholder=tr("archer_note_example")
+        )
+        if model:
+            st.caption(tr("ai_privacy", provider=model[0].provider))
     if end["photo"]:
         _shot_at(end)
     blocked = missing > 0 and not end["rest_missed"]
-    label = "save_scores" if only_score else "save_end" if not several else "save_checked_next" if waiting else "save_checked"
+    if not several and not blocked:
+        _preview(end, scoring)
+    label = "save_end" if not several else "save_checked_next" if waiting else "save_checked"
     st.button(tr(label), type="primary", width="stretch", disabled=blocked, on_click=_save_checked if several else _save)
     if end["photo"]:
         _skip_buttons(end)
+    elif not several:
+        _board_now()
     if end["debug"]:
         with st.expander(tr("debug")):
             st.write({"quality": end["quality"], **end["debug"]})
@@ -631,24 +637,55 @@ def _progress() -> None:
     line = card_page.progress(card, current_event()["round"])
     if line:
         st.markdown(line)
+    options = (3, 6)
+    st.session_state["w_per_end"] = settings()["arrows"] if settings()["arrows"] in options else None
+    st.segmented_control(tr("per_end"), options, key="w_per_end", on_change=_set_per_end, label_visibility="collapsed",
+                         format_func=names(options, lambda count: tr("per_end_count", count=count)))
+
+
+def _set_per_end() -> None:
+    chosen = st.session_state["w_per_end"]
+    if chosen:  # tapping the chosen one again takes nothing away
+        settings()["arrows"] = chosen
+
+
+def _board_now() -> None:
+    """The card that the next end goes on, below what is being recorded."""
+    card = card_today()
+    if card:
+        card_page.board(card, "record", card.ends[-1]["id"])
+
+
+def _preview(end: Dict[str, Any], scoring: Dict[str, Any]) -> None:
+    """What confirming does to the score."""
+    chosen, event = settings(), current_event()
+    log = st.session_state["log"]
+    known = next((entry for entry in log if entry["id"] == end["id"]), None)
+    entry = known or {"id": end["id"], "ts": _time(end).isoformat(), "distance_m": int(chosen["distance_m"]), "bow": chosen["bow"],
+                      "target_face": chosen["target_face"], "kind": event["kind"], "event": event["name"], "round": event["round"]}
+    entry = {**entry, "scoring": scoring, "arrows_per_end": len(scoring["scores"]), "points": end["points"]}
+    card = card_of(sorted([*(item for item in log if item["id"] != end["id"]), entry], key=lambda item: parse_time(item["ts"])),
+                   end["id"])
+    st.markdown(tr("save_preview", number=[item["id"] for item in card.ends].index(end["id"]) + 1,
+                   total=scoring["total"], running=card.total))
 
 
 def _so_far(end: Dict[str, Any]) -> None:
     """The card with this end on it."""
     card = card_of(st.session_state["log"], end["id"])
-    if not card or (len(card.ends) < 2 and not card.round):
+    if not card:
         return
+    st.markdown(tr("card_added", number=[entry["id"] for entry in card.ends].index(end["id"]) + 1))
     if card.round == "match":
         card_page.match(card, "review")
-    line = card_page.progress(card, card.round)
+    line = card_page.progress(card, card.round) if card.planned else ""
     if line:
         st.markdown(line)
     if card.complete:
-        card_page.show(card, "review")
+        card_page.show(card, "review", end["id"])
         card_page.standing(card)
-        return
-    with st.expander(tr("card_title")):
-        card_page.show(card, "review")
+    else:
+        card_page.board(card, "review", end["id"])
 
 
 # ---- result
@@ -747,6 +784,8 @@ def _review(end: Dict[str, Any]) -> None:
     face = get_face(chosen["target_face"])
     scorecard(scoring["labels"], len(scoring["labels"]), scoring["total"], scoring["avg"])
     _so_far(end)
+    # Before the advice, which can take some seconds: in a match the next end does not wait.
+    st.button(tr("next_end"), type="primary", width="stretch", on_click=start_new_end)
 
     if result["advice"]:
         _consult_model(end, result)
@@ -773,7 +812,8 @@ def _review(end: Dict[str, Any]) -> None:
     if result["advice"]:
         _questions(end, result)
     backup_reminder()
-    st.button(tr("next_end"), type="primary", width="stretch", on_click=start_new_end)
+    if result["advice"]:
+        st.button(tr("next_end"), key="next_below", type="primary", width="stretch", on_click=start_new_end)
     st.button(tr("edit_scores" if end["source"] == "score" else "edit_end"), width="stretch", on_click=_edit)
 
 

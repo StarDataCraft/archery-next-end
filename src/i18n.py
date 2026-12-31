@@ -133,7 +133,11 @@ TEXT = {
         "en": "Arrow {arrows} is right on a line. Trust the call you make at the target.",
         "zh": "{arrows} 号箭正好压在线边，以靶前判定为准。",
     },
-    "save_end": {"ja": "保存してアドバイスを見る", "en": "Save and see the advice", "zh": "保存，看建议"},
+    "save_end": {
+        "ja": "点数を確定して記入",
+        "en": "Confirm and add to the card",
+        "zh": "确认分数，记入成绩单",
+    },
     "edit_end": {"ja": "点を直す", "en": "Edit points", "zh": "修改点位"},
     "next_end": {"ja": "次のエンドを記録", "en": "Record the next end", "zh": "记录下一组"},
     "other_photo": {"ja": "別の写真にする", "en": "Use another photo", "zh": "换一张照片"},
@@ -1653,9 +1657,9 @@ TEXT = {
         "zh": "看哪个距离的分析",
     },
     "card_title": {
-        "ja": "ここまでのスコアカード",
-        "en": "Score card so far",
-        "zh": "到现在的成绩单",
+        "ja": "スコアカード全体",
+        "en": "Whole score card",
+        "zh": "整张成绩单",
     },
     "card_half": {
         "ja": "{first}〜{last} 射",
@@ -1822,11 +1826,6 @@ TEXT = {
         "en": "Total **{total}**",
         "zh": "总分 **{total}**",
     },
-    "save_scores": {
-        "ja": "このエンドを保存",
-        "en": "Save this end",
-        "zh": "保存这组",
-    },
     "edit_scores": {
         "ja": "点数を直す",
         "en": "Change the scores",
@@ -1851,6 +1850,26 @@ TEXT = {
         "ja": "合計 {total} 点",
         "en": "{total} points",
         "zh": "共 {total} 分",
+    },
+    "save_preview": {
+        "ja": "{number} エンド目 **{total}** 点、記入すると合計 **{running}** 点",
+        "en": "End {number}: **{total}** points, **{running}** in all once added",
+        "zh": "第 {number} 组 **{total}** 分，记入后累计 **{running}** 分",
+    },
+    "card_added": {
+        "ja": "{number} エンド目をスコアカードに記入しました。",
+        "en": "End {number} is on the score card.",
+        "zh": "第 {number} 组已记入成绩单。",
+    },
+    "per_end": {
+        "ja": "1 エンドの矢数",
+        "en": "Arrows in an end",
+        "zh": "每组箭数",
+    },
+    "per_end_count": {
+        "ja": "{count} 射",
+        "en": "{count} arrows",
+        "zh": "每组 {count} 箭",
     },
 }
 

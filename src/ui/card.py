@@ -17,6 +17,8 @@ from .common import face_name, names, tr
 WIDTH = 720
 EDGE = 28
 INK, SOFT, LINE = "#16242D", "#52646F", "#D5DCE0"
+NEW = "#0B6A9E"
+LATEST = 3  # ends on the short board while shooting
 SANS = "-apple-system,'Hiragino Sans','PingFang SC','Noto Sans CJK SC','Noto Sans CJK JP','Yu Gothic',Roboto,sans-serif"
 
 
@@ -63,9 +65,10 @@ def _box(x: float, y: float, width: float, height: float, label: str | None) -> 
 
 
 def _part(
-    ends: List[Dict[str, Any]], planned: int, per_end: int, start: int, block: int, y: float, versus: Dict[str, Any] | None
+    ends: List[Dict[str, Any]], planned: int, per_end: int, start: int, block: int, y: float, versus: Dict[str, Any] | None,
+    short: bool, new: str,
 ) -> tuple[List[str], float]:
-    """The rows of one distance."""
+    """The rows of one distance; of the latest ends only when ``short``. ``new`` marks one of them."""
     rows = sheet(ends, start)
     slots = max([per_end, *(len(row["labels"]) for row in rows)])
     right = WIDTH - EDGE
@@ -80,6 +83,11 @@ def _part(
     shot = marked = sum_ = 0
     several = max(planned, sum(len(row["labels"]) for row in rows)) > block
     for row in rows:
+        if short and row["number"] <= len(rows) - LATEST:
+            shot += len(row["labels"])
+            continue
+        if row["id"] == new:
+            out.append(f'<rect x="{EDGE - 14}" y="{y + 4:.1f}" width="6" height="{height - 8}" rx="3" fill="{NEW}"/>')
         out.append(_text(EDGE, y + 29, f'{row["number"]}{"*" if row["called"] else ""}', 20, colour=SOFT))
         labels = row["labels"] + ([None] * (per_end - len(row["labels"])) if planned else [])
         out += [_box(left + index * box, y, box, height, label) for index, label in enumerate(labels)]
@@ -90,21 +98,25 @@ def _part(
         out.append(_text(right, y + 30, after, 24, bold=True, anchor="end"))
         y += height
         shot, sum_ = shot + len(row["labels"]), sum_ + row["total"]
-        if several and shot // block > marked:  # the subtotal of a half, as on paper
+        if several and not short and shot // block > marked:  # the subtotal of a half, as on paper
             marked = shot // block
             out.append(_text(left, y + 25, tr("card_half", first=(marked - 1) * block + 1, last=shot), 19, colour=SOFT))
             out.append(_text(right - 92, y + 26, sum_, 22, bold=True, anchor="end"))
             out.append(_line(y + 36, INK))
             y, sum_ = y + 46, 0
-    for number in range(len(rows) + 1, len(rows) + 1 + max(0, -(-(planned - shot) // per_end))):
+    left_over = 0 if short else max(0, -(-(planned - shot) // per_end))
+    for number in range(len(rows) + 1, len(rows) + 1 + left_over):
         out.append(_text(EDGE, y + 29, number, 20, colour=LINE))
         out += [_box(left + index * box, y, box, height, None) for index in range(per_end)]
         y += height
     return out, y
 
 
-def card_svg(card: Card) -> str:
-    """Drawn as one picture, so that what is sent looks like what is on the page."""
+def card_svg(card: Card, short: bool = False, new: str = "") -> str:
+    """Drawn as one picture, so that what is sent looks like what is on the page.
+
+    ``short`` is the board while shooting: the total and the latest ends.
+    """
     out: List[str] = []
     most = 10 * max(card.planned, card.arrows)
     versus = duel(card.ends, card.bow) if card.round == "match" else None
@@ -132,17 +144,33 @@ def card_svg(card: Card) -> str:
         subtotal = sum(entry["scoring"]["total"] for entry in ends)
         planned = stage.arrows if stage else 0
         shot = sum(entry["arrows_per_end"] for entry in ends)
+        if short and card.ends[-1] not in ends:
+            running += subtotal
+            continue
         y += 24
         out.append(_text(EDGE, y, tr("history_face", distance=distance, face=face_name(face)), 22, bold=True))
         if len(card.parts) > 1:
             out.append(_text(WIDTH - EDGE, y, f"{subtotal} / {10 * max(planned, shot)}", 22, bold=True, anchor="end"))
         y += 14
-        drawn, y = _part(ends, planned, stage.per_end if stage else max(entry["arrows_per_end"] for entry in ends),
-                         running, 30 if distance <= SHORT_M else 36, y, versus)
+        # Six arrows may also be shot as two ends of three, whatever the round suggests.
+        per_end = max((entry["arrows_per_end"] for entry in ends), default=stage.per_end if stage else 0)
+        drawn, y = _part(ends, planned, per_end, running, 30 if distance <= SHORT_M else 36, y, versus, short, new)
         out += drawn
         running += subtotal
         y += 14
-    out.append(_line(y, INK, 2))
+    if not short:
+        out.append(_line(y, INK, 2))
+        y = _foot(card, out, y)
+    height = round(y + 10)
+    label = f"{title(card)}, {card.date}, {card.total} / {most}. " + " ".join(
+        f'{row["number"]}: {" ".join(row["labels"])} = {row["total"]}.' for row in sheet(card.ends))
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {WIDTH} {height}" width="{WIDTH}" height="{height}" role="img" '
+            f'aria-label="{html.escape(label, quote=True)}" font-family="{SANS}" style="font-variant-numeric:tabular-nums">'
+            f'<rect width="{WIDTH}" height="{height}" fill="#FFFFFF"/>{"".join(out)}</svg>')
+
+
+def _foot(card: Card, out: List[str], y: float) -> float:
+    """Tens, X or nines, misses and the average below the rows."""
     number = tally(card.ends)
     short = all(entry["distance_m"] <= SHORT_M for entry in card.ends)
     foot = [(tr("card_tens_short" if short else "card_tens"), number["tens"]), (tr("card_nines"), number["nines"]) if short else (tr("card_x"), number["x"]),
@@ -155,20 +183,25 @@ def card_svg(card: Card) -> str:
     if any(map(changed, card.ends)):
         out.append(_text(EDGE, y + 12, _fit(tr("card_called"), 17, WIDTH - 2 * EDGE), 17, colour=SOFT))
         y += 26
-    height = round(y + 10)
-    label = f"{title(card)}, {card.date}, {card.total} / {most}. " + " ".join(
-        f'{row["number"]}: {" ".join(row["labels"])} = {row["total"]}.' for row in sheet(card.ends))
-    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {WIDTH} {height}" width="{WIDTH}" height="{height}" role="img" '
-            f'aria-label="{html.escape(label, quote=True)}" font-family="{SANS}" style="font-variant-numeric:tabular-nums">'
-            f'<rect width="{WIDTH}" height="{height}" fill="#FFFFFF"/>{"".join(out)}</svg>')
+    return y
 
 
 # ---- on the page
 
 
-def show(card: Card, place: str) -> None:
+def show(card: Card, place: str, new: str = "") -> None:
     name = re.sub(r"[^\w\-]+", "_", f"{card.date}_{title(card)}").strip("_")
-    score_card(place=place, svg=card_svg(card), name=name, labels={"save": tr("card_save"), "failed": tr("card_failed")})
+    score_card(place=place, svg=card_svg(card, new=new), name=name, labels={"save": tr("card_save"), "failed": tr("card_failed")})
+
+
+def board(card: Card, place: str, new: str = "") -> None:
+    """The score while shooting: the latest ends, and the whole card one tap away."""
+    if len(card.ends) <= LATEST and not card.planned:
+        show(card, place, new)
+        return
+    score_card(place=f"{place}_board", svg=card_svg(card, short=True, new=new), name="", labels={"save": "", "failed": ""})
+    with st.expander(tr("card_title")):
+        show(card, place, new)
 
 
 def progress(card: Card | None, round_key: str) -> str:

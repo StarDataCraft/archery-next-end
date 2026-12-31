@@ -242,7 +242,7 @@ class PageTests(unittest.TestCase):
         return app.run()
 
     def _save(self, app):
-        next(button for button in app.button if button.label == "保存，看建议").click().run()
+        next(button for button in app.button if button.label == "确认分数，记入成绩单").click().run()
         self.assertFalse(app.exception)
         return app
 
