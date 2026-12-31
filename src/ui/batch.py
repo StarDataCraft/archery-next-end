@@ -204,7 +204,7 @@ def _hints(batch: Dict[str, Any]) -> None:
     stage = next((item for item in ROUNDS.get(current_event()["round"], ()) if item.distance_m == settings()["distance_m"]), None)
     ends = len(batch["ends"]) + len(st.session_state["batch_saved"])
     if stage and ends * arrows > stage.arrows:
-        st.warning(tr("batch_too_many", ends=ends, distance=stage.distance_m, planned=stage.arrows // stage.per_end))
+        st.warning(tr("batch_too_many", ends=ends, distance=stage.distance_m, planned=stage.arrows // arrows))
 
 
 def _overview(batch: Dict[str, Any]) -> None:

@@ -204,17 +204,50 @@ class PageTests(unittest.TestCase):
         for number in range(12):
             settings = app.session_state["settings"]
             self.assertEqual(settings["distance_m"], 50 if number < 6 else 30, number)
-            save = next(button for button in app.button if button.label == TEXT["save_scores"]["zh"])
+            save = next(button for button in app.button if button.label == TEXT["save_end"]["zh"])
             self.assertTrue(save.disabled)
             app.session_state["end"]["called"] = ["10", "9", "9", "8", "8", "M"]
             app.run()
-            next(button for button in app.button if button.label == TEXT["save_scores"]["zh"]).click().run()
+            next(button for button in app.button if button.label == TEXT["save_end"]["zh"]).click().run()
             self.assertFalse(app.exception)
             next(button for button in app.button if button.label == TEXT["next_end"]["zh"]).click().run()
             self.assertFalse(app.exception)
         card, = split_cards(app.session_state["log"])
         self.assertEqual((card.total, card.complete), (12 * 44, True))
         self.assertTrue(all(entry["called"] and not entry["points"] for entry in card.ends))
+
+    def test_one_end_is_on_the_card_at_once_and_only_once(self):
+        for language in ("ja", "en", "zh"):
+            for labels in (["10", "9", "8"], ["X", "10", "9", "9", "8", "M"]):
+                app = self._app([], language)
+                app.session_state["settings"]["arrows"] = len(labels)
+                app.session_state["end"].update(source="score", called=labels)
+                app.run()
+                total = sum(map(label_score, labels))
+                self.assertIn(TEXT["save_preview"][language].format(number=1, total=total, running=total),
+                              [item.value for item in app.markdown])
+                save = next(button for button in app.button if button.label == TEXT["save_end"][language])
+                save.click().run()
+                self.assertFalse(app.exception)
+                self.assertIn(TEXT["card_added"][language].format(number=1), [item.value for item in app.markdown])
+                # Corrected and confirmed again: still one end on the card.
+                next(button for button in app.button if button.label == TEXT["edit_scores"][language]).click().run()
+                app.session_state["end"]["called"] = ["9"] * len(labels)
+                app.run()
+                next(button for button in app.button if button.label == TEXT["save_end"][language]).click().run()
+                card, = split_cards(app.session_state["log"])
+                self.assertEqual((len(card.ends), card.total), (1, 9 * len(labels)))
+
+    def test_a_round_in_ends_of_three(self):
+        import streamlit as st
+
+        from src.ui import card as page
+        st.session_state["settings"] = {"language": "en"}
+        card, = split_cards(ends(5, "10 9 9", round="70m"))
+        full, board = page.card_svg(card), page.card_svg(card, short=True, new="e4")
+        self.assertEqual(full.count("<rect") - 1, 24 * 3)  # 72 boxes and the background
+        self.assertEqual(board.count("<rect") - 2, 9)  # the latest three ends, the background and the mark
+        self.assertIn(">140<", board)
 
     def test_match_page_takes_the_opponent(self):
         log = clean_log([end(i, "10 9 9", round="match", kind="match") for i in range(3)])
