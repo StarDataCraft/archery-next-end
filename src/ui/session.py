@@ -14,10 +14,10 @@ from ..insights import describe
 from ..rounds import ROUNDS, Card
 from ..sessions import KINDS, Session, analyze_session, split_sessions
 from ..state import local_now
-from ..storage import rename_session, without_ends
+from ..storage import add_scores, rename_session, without_ends
 from ..target_face import face_svg, get_face
 from . import card as card_page
-from .common import FONT, names, pin_move, plain, settings, tr
+from .common import FONT, names, pin_move, plain, score_pad, settings, tr
 from .parts import conditions_name, found, in_pain, practice, reviews
 
 LINE = "#0B6A9E"
@@ -40,6 +40,29 @@ def _delete(ids: list[str]) -> None:
     state = st.session_state
     state["log"], state["reviews"] = without_ends(state["log"], state["reviews"], ids, ids)
     state["open_session"] = None
+
+
+def _add_scores(near: Dict[str, Any], before: bool, labels: list[str]) -> None:
+    st.session_state["log"] = add_scores(st.session_state["log"], near, before, labels, local_now())
+
+
+def _add_end(card: Card, place: str) -> None:
+    """An end that nobody photographed still belongs on the card."""
+    with st.popover(tr("add_end"), icon=":material/add:"):
+        st.caption(tr("add_end_help"))
+        options = [(entry, False) for entry in card.ends]
+        options.insert(0, (card.ends[0], True))
+        labels = [tr("add_end_first"), *(tr("add_end_after", number=number, scores=" ".join(entry["scoring"]["labels"]),
+                                            distance=entry["distance_m"]) for number, entry in enumerate(card.ends, 1))]
+        # The number of ends in the key: after adding one, the choice starts at the end again.
+        where = st.selectbox(tr("add_end_where"), range(len(options)), index=len(options) - 1, format_func=labels.__getitem__,
+                             key=f"add_where_{place}_{card.id}_{len(card.ends)}")
+        near, before = options[where]
+        slots = near["arrows_per_end"]
+        typed = score_pad(key=f"add_pad_{place}", rev=f"{card.id}_{len(card.ends)}_{where}", labels=(), slots=slots,
+                          face_key=near["target_face"], fixed=False)
+        st.button(tr("save_end"), key=f"add_save_{place}", type="primary", on_click=_add_scores, args=(near, before, typed or []),
+                  disabled=len(typed or ()) != slots, width="stretch")
 
 
 def _delete_button(card: Card, place: str) -> None:
@@ -169,6 +192,8 @@ def report(card: Card, place: str) -> None:
     ids = [entry["id"] for entry in card.ends]
     edit(ids, card.kind, card.name, card.round, place)
 
+    if not card.complete:
+        _add_end(card, place)
     sessions = split_sessions(card.ends)
     chosen = sessions[0]
     if len(sessions) > 1:

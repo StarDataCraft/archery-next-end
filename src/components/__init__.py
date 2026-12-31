@@ -102,6 +102,12 @@ def browser_store(data: Dict[str, Any]) -> Any:
     )
 
 
+def photo_waiting() -> bool:
+    """Has the browser handed over a photo for this run?"""
+    value = st.session_state.get("photo_picker")
+    return bool(value and value.get("photo"))
+
+
 def photo_picker(
     *, turn: str, skipped: List[str], several: bool, expecting: bool, labels: Dict[str, str]
 ) -> Optional[Dict[str, Any]]:

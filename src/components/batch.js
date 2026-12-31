@@ -23,6 +23,7 @@ export default function ({ parentElement, data, setTriggerValue }) {
       shot.querySelector("image").setAttribute("href", card.photo);
       const line = el("div", "line");
       line.append(el("span", "scores", card.scores), el("span", "sum", card.total));
+      if (card.label) shot.append(el("div", "label", card.label));
       button.append(shot, line);
       if (card.note) button.append(el("div", "note", card.note));
       button.addEventListener("click", () => setTriggerValue("picked", card.id));
