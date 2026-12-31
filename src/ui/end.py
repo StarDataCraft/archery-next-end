@@ -16,7 +16,8 @@ from ..components import photo_picker, target_editor
 from ..insights import MIN_ENDS, analyze_history, conditions
 from ..llm import MAX_QUESTION, LLMError
 from ..photo import MAX_ARROWS, PhotoError, analyze_photo, clean_points, decode_photo
-from ..scoring import score_end
+from ..rounds import MATCH_ARROWS, ROUNDS, Card, card_of, duel, next_stage, split_cards
+from ..scoring import called, score_end
 from ..sessions import KINDS
 from ..state import (
     NUMBER_LIMITS,
@@ -28,10 +29,12 @@ from ..state import (
     resume,
     set_event,
     start_new_end,
+    use_stage,
 )
 from ..storage import make_log_entry, new_id, seen_cues, upsert
 from ..sync import keep_photo
 from ..target_face import TARGET_FACES, face_svg, get_face
+from . import card as card_page
 from .common import (
     backup_reminder,
     bound,
@@ -42,13 +45,14 @@ from .common import (
     offset_text,
     pin_move,
     plain,
+    score_pad,
     scorecard,
     settings,
     tr,
 )
 
 logger = logging.getLogger(__name__)
-SOURCES = ("photo", "batch", "manual")  # one end, a whole session at once, or marks without a photo
+SOURCES = ("photo", "batch", "manual", "score")  # one end, a whole session, marks without a photo, only scores
 PAIN_WORDS = ("疼", "痛", "pain", "hurt", "ache")
 
 
@@ -57,11 +61,20 @@ def _end() -> Dict[str, Any]:
 
 
 def slots_of(end: Dict[str, Any]) -> int:
-    return max(int(settings()["arrows"]), len(end["points"]))
+    return max(int(settings()["arrows"]), len(end["points"]), len(end["called"] or ()))
 
 
 def misses_of(end: Dict[str, Any]) -> int:
     return slots_of(end) - len(end["points"]) if end["rest_missed"] else 0
+
+
+def score_of(end: Dict[str, Any]) -> Dict[str, Any]:
+    """What this end counts: as called at the target, else as calculated from the marks."""
+    if end["called"]:
+        return called(end["called"], len(end["points"]))
+    chosen = settings()
+    return score_end([(p["x"], p["y"]) for p in end["points"]], get_face(chosen["target_face"]),
+                     shaft_mm=chosen["shaft_mm"], misses=misses_of(end), bow=chosen["bow"])
 
 
 def _time(end: Dict[str, Any]) -> Any:
@@ -92,6 +105,7 @@ def _calculated(end: Dict[str, Any]) -> Dict[str, Any]:
         self_report=_report(end),
         quality=end["quality"],
         log=log,
+        scoring=score_of(end),
     )
     same = [e for e in log if conditions(e) == (chosen["distance_m"], chosen["target_face"], chosen["bow"])]
     result["history"] = analyze_history(same) if len(same) >= MIN_ENDS else None
@@ -107,7 +121,7 @@ def _report(end: Dict[str, Any]) -> str:
 
 def _answer_key(end: Dict[str, Any]) -> list[Any]:
     chosen = settings()
-    return [end["rev"], end["ts"], end["self_report"], end["archer_note"], end["rest_missed"], list(chosen["focus"]),
+    return [end["rev"], end["ts"], end["self_report"], end["archer_note"], end["rest_missed"], end["called"], list(chosen["focus"]),
             *(chosen[key] for key in ("language", "bow", "handedness", "target_face", "distance_m", "coach_mode",
                                       "shaft_mm", "sight_cm"))]
 
@@ -124,7 +138,7 @@ def _log_end(end: Dict[str, Any], result: Dict[str, Any]) -> None:
     chosen, event = settings(), current_event()
     known = next((entry for entry in st.session_state["log"] if entry["id"] == end["id"]), None)
     if known:  # it stays in its session, which may have been renamed meanwhile
-        event = {"kind": known.get("kind", "practice"), "name": known.get("event", "")}
+        event = {"kind": known.get("kind", "practice"), "name": known.get("event", ""), "round": known.get("round", "")}
     entry = make_log_entry(
         entry_id=end["id"],
         now=_time(end),
@@ -142,7 +156,10 @@ def _log_end(end: Dict[str, Any], result: Dict[str, Any]) -> None:
         updated=local_now(),
         kind=event["kind"],
         event=event["name"],
+        round_key=event["round"],
+        called=bool(end["called"]),
     )
+    entry.update({name: known[name] for name in ("opp", "so") if known and name in known})
     st.session_state["log"] = upsert(st.session_state["log"], entry)
 
 
@@ -276,7 +293,42 @@ def _field(widget: Any, name: str, label: str, **options: Any) -> None:
 
 def _set_event() -> None:
     state = st.session_state
-    set_event(state.get("w_event_kind") or "practice", state.get("w_event_name") or "")
+    before, round_key = current_event()["round"], state.get("w_event_round") or ""
+    set_event(state.get("w_event_kind") or "practice", state.get("w_event_name") or "", round_key)
+    if round_key == before:
+        return
+    if round_key == "match":
+        settings()["arrows"] = MATCH_ARROWS
+    elif round_key:
+        card = card_today()
+        stages = ROUNDS[round_key]
+        use_stage((next_stage(card.ends, round_key, stages[0].distance_m) if card else None) or stages[0])
+
+
+def _set_stage() -> None:
+    chosen = st.session_state["w_stage"]
+    for stage in ROUNDS.get(current_event()["round"], ()):
+        if stage.distance_m == chosen:
+            use_stage(stage)
+
+
+def card_today() -> Card | None:
+    """The card that the next end goes on, if it has begun."""
+    event = current_event()
+    key = (local_now().date().isoformat(), event["kind"], event["name"], event["round"], settings()["bow"])
+    cards = [card for card in split_cards(st.session_state["log"]) if card.key == key]
+    if not cards or cards[-1].complete or (event["round"] == "match" and duel(cards[-1].ends, cards[-1].bow)["over"]):
+        return None
+    return cards[-1]
+
+
+def go_on(card: Card | None) -> bool:
+    """Change to the next distance of the round when this one is complete."""
+    stage = next_stage(card.ends, card.round, settings()["distance_m"]) if card else None
+    if stage:
+        use_stage(stage)
+        st.toast(tr("stage_changed", distance=stage.distance_m))
+    return stage is not None
 
 
 def event_fields() -> None:
@@ -288,6 +340,16 @@ def event_fields() -> None:
     st.session_state["w_event_name"] = event["name"]
     st.text_input(tr("event_name"), key="w_event_name", on_change=_set_event, max_chars=60,
                   placeholder=tr("event_name_example"))
+    options = ("", *ROUNDS)
+    st.session_state["w_event_round"] = event["round"]
+    st.selectbox(tr("round"), options, key="w_event_round", on_change=_set_event,
+                 format_func=names(options, lambda key: tr(f"round_{key}") if key else tr("round_free")), help=tr("round_help"))
+    stages = ROUNDS.get(event["round"], ())
+    if len(stages) > 1:
+        distances = [stage.distance_m for stage in stages]
+        st.session_state["w_stage"] = settings()["distance_m"] if settings()["distance_m"] in distances else None
+        st.segmented_control(tr("stage"), distances, key="w_stage", on_change=_set_stage, width="stretch",
+                             format_func=names(distances, lambda metres: f"{metres} m"))
 
 
 def conditions_menu(with_event: bool = True) -> None:
@@ -298,8 +360,9 @@ def conditions_menu(with_event: bool = True) -> None:
         face=face_name(chosen["target_face"]),
         arrows=chosen["arrows"],
     )
-    if with_event and (event["kind"] == "match" or event["name"]):
-        label = f"{plain(event['name']) or tr('kind_match')}  \n{label}"
+    if with_event and (event["kind"] == "match" or event["name"] or event["round"]):
+        name = event["name"] or (tr(f"round_{event['round']}") if event["round"] else tr("kind_match"))
+        label = f"{plain(name)}  \n{label}"
     with st.popover(label, icon=":material/tune:", width="stretch"):
         if with_event:
             event_fields()
@@ -402,7 +465,10 @@ def take_edits() -> None:
     value = (st.session_state.get("target_editor") or {}).get("value")
     if end["confirmed"] or not value or value.get("rev") != end["rev"]:
         return
-    end["points"] = clean_points(value.get("points"))
+    points = clean_points(value.get("points"))
+    if len(points) != len(end["points"]):
+        end["called"] = None  # the called scores belonged to other arrows
+    end["points"] = points
     moved = value.get("tf")
     if isinstance(moved, list) and len(moved) == 3 and all(isinstance(v, (int, float)) for v in moved):
         end["transform"] = moved
@@ -419,7 +485,10 @@ def _choose_source(end: Dict[str, Any]) -> None:
         label_visibility="collapsed",
         width="stretch",
     )
-    if end["source"] == "manual":
+    if end["source"] in ("manual", "score"):
+        return
+    if settings()["target_face"] == "40cm_spots":
+        st.info(tr("spots_no_photo"))
         return
     if end["error"]:
         st.error(tr(end["error"]))
@@ -481,25 +550,37 @@ def _record(end: Dict[str, Any]) -> None:
         conditions_menu(end["source"] != "batch")  # for several photos it is on the overview
     if end["photo"] is None:
         _choose_source(end)
-    if end["source"] != "manual":
+    if end["photo"] is None and end["source"] != "batch":
+        _progress()
+    if end["source"] not in ("manual", "score"):
         if end["photo"] is None:
             return
         if end["notice"] and not several:
             st.caption(end["notice"])
         _photo_message(end)
-    _editor(end)
+    only_score = end["source"] == "score"
+    if only_score:
+        typed = score_pad(key="score_pad", rev=end["rev"], labels=end["called"] or (), slots=int(chosen["arrows"]),
+                          face_key=chosen["target_face"], fixed=False)
+        end["called"] = typed if typed is not None else end["called"]
+    else:
+        _editor(end)
 
-    face = get_face(chosen["target_face"])
-    slots, misses = slots_of(end), misses_of(end)
-    missing = slots - len(end["points"])
-    scoring = score_end([(p["x"], p["y"]) for p in end["points"]], face, shaft_mm=chosen["shaft_mm"], misses=misses)
-    scorecard(scoring["labels"], slots, scoring["total"], scoring["avg"])
+    slots = slots_of(end)
+    missing = slots - (len(end["called"]) if end["called"] else len(end["points"]))
+    scoring = score_of(end)
+    if only_score:  # the boxes are on the pad already
+        st.markdown(tr("score_sum", total=scoring["total"]))
+    else:
+        scorecard(scoring["labels"], slots, scoring["total"], scoring["avg"])
     if scoring["close_calls"]:
         st.caption(tr("close_calls", arrows=", ".join(str(i + 1) for i in scoring["close_calls"])))
-    if missing:
+    if missing and not only_score:
         if not end["rest_missed"]:
             st.caption(tr("still_missing", count=missing))
         _field(st.toggle, "rest_missed", tr("rest_missed", count=missing))
+    if not only_score:
+        _correct(end, scoring["labels"], slots)
 
     _field(
         st.selectbox, "self_report", tr("end_self_report"), options=SELF_REPORTS,
@@ -514,13 +595,60 @@ def _record(end: Dict[str, Any]) -> None:
     if end["photo"]:
         _shot_at(end)
     blocked = missing > 0 and not end["rest_missed"]
-    label = "save_end" if not several else "save_checked_next" if waiting else "save_checked"
+    label = "save_scores" if only_score else "save_end" if not several else "save_checked_next" if waiting else "save_checked"
     st.button(tr(label), type="primary", width="stretch", disabled=blocked, on_click=_save_checked if several else _save)
     if end["photo"]:
         _skip_buttons(end)
     if end["debug"]:
         with st.expander(tr("debug")):
             st.write({"quality": end["quality"], **end["debug"]})
+
+
+def _correct(end: Dict[str, Any], labels: list[str], slots: int) -> None:
+    """The value called at the target counts, also when the photo says something else."""
+    key = f"w_correct_{end['id']}"
+
+    def switched() -> None:
+        if not st.session_state[key]:
+            end["called"] = None
+
+    st.session_state.setdefault(key, bool(end["called"]))
+    if not st.toggle(tr("correct"), key=key, on_change=switched, help=tr("correct_help")):
+        return
+    # Arrows without a mark start as misses; one that bounced off gets its value here.
+    start = [*labels, *["M"] * (slots - len(labels))]
+    typed = score_pad(key="correct_pad", rev=f"{end['rev']}_{len(end['points'])}_{slots}", labels=start, slots=slots,
+                      face_key=settings()["target_face"], fixed=True)
+    if typed is not None and typed != end["called"] and len(typed) == slots:
+        end["called"] = typed
+        st.rerun()
+
+
+def _progress() -> None:
+    card = card_today()
+    if go_on(card):
+        st.rerun()  # the conditions above have changed
+    line = card_page.progress(card, current_event()["round"])
+    if line:
+        st.markdown(line)
+
+
+def _so_far(end: Dict[str, Any]) -> None:
+    """The card with this end on it."""
+    card = card_of(st.session_state["log"], end["id"])
+    if not card or (len(card.ends) < 2 and not card.round):
+        return
+    if card.round == "match":
+        card_page.match(card, "review")
+    line = card_page.progress(card, card.round)
+    if line:
+        st.markdown(line)
+    if card.complete:
+        card_page.show(card, "review")
+        card_page.standing(card)
+        return
+    with st.expander(tr("card_title")):
+        card_page.show(card, "review")
 
 
 # ---- result
@@ -618,12 +746,13 @@ def _review(end: Dict[str, Any]) -> None:
     scoring, metrics = result["scoring"], result["metrics"]
     face = get_face(chosen["target_face"])
     scorecard(scoring["labels"], len(scoring["labels"]), scoring["total"], scoring["avg"])
+    _so_far(end)
 
     if result["advice"]:
         _consult_model(end, result)
         _advice(result)
     else:
-        st.info(tr("few_hits"))
+        st.info(tr("score_only" if end["source"] == "score" else "few_hits"))
 
     if end["points"]:
         centre = metrics["centroid"]
@@ -645,7 +774,7 @@ def _review(end: Dict[str, Any]) -> None:
         _questions(end, result)
     backup_reminder()
     st.button(tr("next_end"), type="primary", width="stretch", on_click=start_new_end)
-    st.button(tr("edit_end"), width="stretch", on_click=_edit)
+    st.button(tr("edit_scores" if end["source"] == "score" else "edit_end"), width="stretch", on_click=_edit)
 
 
 def render() -> None:

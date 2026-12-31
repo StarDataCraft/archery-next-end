@@ -65,6 +65,7 @@ def _facts(result: Dict[str, Any], settings: Dict[str, Any], self_report: str) -
 LOST = {
     "lost": "all", "misses": "arrows that missed the target", "fliers": "single stray arrows",
     "centre": "the whole group sitting off centre", "spread": "size of the groups",
+    "unplaced": "arrows scored without a recorded position",
 }
 
 

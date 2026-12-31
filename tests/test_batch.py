@@ -103,6 +103,16 @@ class OverviewTests(unittest.TestCase):
         self.assertEqual([end["ts"][:16] for end in app.session_state["batch"]["ends"]],
                          ["2026-12-13T10:01", "2026-12-13T10:02", "2026-12-20T10:03"])
 
+    def test_a_page_open_during_an_update_goes_on(self):
+        old = photo(1, spots(1))
+        for name in ("called", "dated"):
+            del old[name]
+        app = self._app([old])
+        app.session_state["settings"]["event"] = {"kind": "match", "name": "", "day": "2026-01-01"}
+        del app.session_state["end"]["called"]
+        app.run()
+        self.assertFalse(app.exception)
+
     def test_random_use_never_breaks_or_loses_an_end(self):
         """Presses whatever is on the page, in any order."""
         for seed in range(6):

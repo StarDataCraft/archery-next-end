@@ -13,12 +13,13 @@ import streamlit as st
 from .analysis import DEFAULT_SIGHT_CM
 from .coach import FOCUS_CARDS
 from .photo import clean_points
-from .scoring import DEFAULT_SHAFT_MM
+from .rounds import ROUNDS, Stage
+from .scoring import DEFAULT_SHAFT_MM, clean_labels
 from .storage import clean_log, clean_reviews, merge_logs, new_id
 from .target_face import DEFAULT_FACE, TARGET_FACES
 
 STORE_KEY = "archery-next-end"
-DRAFT_FIELDS = ("id", "source", "ts", "points", "transform", "rest_missed", "self_report", "archer_note")
+DRAFT_FIELDS = ("id", "source", "ts", "points", "transform", "rest_missed", "self_report", "archer_note", "called")
 LANGUAGES = {"ja": "日本語", "en": "English", "zh": "中文"}
 BOWS = ("recurve", "compound", "barebow")
 SELF_REPORTS = (
@@ -38,7 +39,7 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     "coach_mode": "ai",  # falls back to "book" when no model is configured
     "focus": [],
     # What is being recorded. ``day`` is when it was chosen: a match does not go on next week.
-    "event": {"kind": "practice", "name": "", "day": ""},
+    "event": {"kind": "practice", "name": "", "round": "", "day": ""},
 }
 _CHOICES = {
     "language": LANGUAGES,
@@ -70,6 +71,7 @@ def blank_end() -> Dict[str, Any]:
         "quality": None,
         "debug": {},
         "points": [],
+        "called": None,  # the scores as called at the target, when they are not the calculated ones
         "transform": [0.0, 0.0, 1.0],
         "rest_missed": False,
         "self_report": "none",
@@ -97,20 +99,26 @@ def clean_settings(raw: Any) -> Dict[str, Any]:
             settings[key] = {
                 "kind": "match" if value.get("kind") == "match" else "practice",
                 **{name: value[name][:60] if isinstance(value.get(name), str) else "" for name in ("name", "day")},
+                "round": value.get("round") if value.get("round") in ROUNDS else "",
             }
     return settings
 
 
 def current_event() -> Dict[str, str]:
     """Kind and name for the ends recorded now."""
-    event = st.session_state["settings"]["event"]
+    event = {**DEFAULT_SETTINGS["event"], **st.session_state["settings"]["event"]}
     return event if event["day"] == local_now().date().isoformat() else deepcopy(DEFAULT_SETTINGS["event"])
 
 
-def set_event(kind: str, name: str) -> None:
+def set_event(kind: str, name: str, round_key: str = "") -> None:
     st.session_state["settings"]["event"] = {
-        "kind": kind, "name": " ".join(name.split())[:60], "day": local_now().date().isoformat()
+        "kind": kind, "name": " ".join(name.split())[:60], "round": round_key, "day": local_now().date().isoformat()
     }
+
+
+def use_stage(stage: Stage) -> None:
+    """Distance, face and arrows of one part of a round."""
+    st.session_state["settings"].update(distance_m=stage.distance_m, target_face=stage.face, arrows=stage.per_end)
 
 
 def guess_language(locale: Optional[str]) -> str:
@@ -141,6 +149,11 @@ def init_state() -> None:
             state[name] = value
     if "end" not in state:
         state["end"] = blank_end()
+    # A page that was open during an update still has the ends of the version before.
+    for end in (state["end"], *(state["batch"]["ends"] if state["batch"] else ())):
+        if "called" not in end:
+            for name, value in blank_end().items():
+                end.setdefault(name, value)
 
 
 def start_new_end() -> None:
@@ -159,7 +172,7 @@ def _changes(kind: str) -> tuple[list[Dict[str, Any]], list[str]]:
 def _draft() -> Optional[Dict[str, Any]]:
     """The part of an unfinished end that a refresh would lose."""
     end = st.session_state["end"]
-    if end["confirmed"] or not (end["photo"] or end["points"]):
+    if end["confirmed"] or not (end["photo"] or end["points"] or end["called"]):
         return None
     return {name: end[name] for name in DRAFT_FIELDS}
 
@@ -213,8 +226,8 @@ def hydrate(found: Dict[str, Any]) -> None:
     state["owner"] = found["owner"] if isinstance(found.get("owner"), str) else None
     state["last_backup"] = found.get("backup") if isinstance(found.get("backup"), dict) else None
     draft = found.get("draft") if isinstance(found.get("draft"), dict) else None
-    if draft and draft.get("source") == "manual" and not state["end"]["points"]:
-        state["end"].update(source="manual")
+    if draft and draft.get("source") in ("manual", "score") and not state["end"]["points"]:
+        state["end"].update(source=draft["source"])
         resume(state["end"], draft)
     else:
         state["draft"] = draft
@@ -231,6 +244,7 @@ def resume(end: Dict[str, Any], draft: Dict[str, Any]) -> None:
     end.update(
         id=str(draft.get("id") or end["id"])[:40],
         points=points,
+        called=clean_labels(draft.get("called")),
         rest_missed=draft.get("rest_missed") is True,
         self_report=draft["self_report"] if draft.get("self_report") in SELF_REPORTS else "none",
         archer_note=str(draft.get("archer_note") or "")[:300],

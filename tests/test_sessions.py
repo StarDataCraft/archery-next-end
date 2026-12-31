@@ -3,9 +3,12 @@ from datetime import datetime, timedelta
 
 import numpy as np
 
+from src.advisor import LOST
+from src.i18n import TEXT
 from src.insights import describe
+from src.rounds import sheet, tally
 from src.scoring import score_end
-from src.sessions import _f_tail, analyze_session, counts, lost_points, score_sheet, split_sessions
+from src.sessions import _f_tail, analyze_session, lost_points, split_sessions
 from src.storage import clean_log, rename_session
 from src.target_face import DEFAULT_FACE, get_face
 
@@ -54,10 +57,10 @@ class SessionTests(unittest.TestCase):
 
     def test_the_score_sheet_adds_up(self):
         session = split_sessions(make_session(self.rng, 5, misses=1))[0]
-        rows = score_sheet(session)
+        rows = sheet(session.ends)
         self.assertEqual(rows[-1]["running"], session.total)
         self.assertEqual(sum(row["total"] for row in rows), session.total)
-        self.assertEqual(counts(session)["misses"], 5)
+        self.assertEqual(tally(session.ends)["misses"], 5)
         self.assertTrue(all(row["labels"][-1] == "M" for row in rows))
 
     def test_lost_points_add_up_and_name_the_cause(self):
@@ -72,6 +75,12 @@ class SessionTests(unittest.TestCase):
         session = split_sessions(make_session(self.rng, 10, centre=(120, 0), sigma=30))[0]
         lost = analyze_session(session, session.ends)["lost"]
         self.assertGreater(lost["centre"], lost["spread"])
+
+    def test_the_coach_knows_every_cause(self):
+        session = split_sessions(make_session(self.rng, 6))[0]
+        for name in analyze_session(session, session.ends)["lost"]:
+            self.assertIn(name, LOST)
+            self.assertTrue(name == "lost" or f"lost_{name}" in TEXT and f"lost_hint_{name}" in TEXT)
 
     def test_an_end_without_positions_is_still_counted(self):
         log = make_session(self.rng, 6)

@@ -18,12 +18,14 @@ from ..coach import BOOK_CARDS
 from ..components import backup_buttons, end_photo, ends_list
 from ..evidence import entry_points
 from ..insights import analyze_history, analyze_period, by_conditions, conditions, describe, group_days, summary
+from ..rounds import changed, split_cards
+from ..scoring import clean_labels
 from ..sessions import match_gap, split_sessions
 from ..state import STORE_KEY, clean_settings, local_now, parse_time
-from ..storage import clean_log, clean_reviews, export_log_csv, merge_logs, without_ends
+from ..storage import call_scores, clean_log, clean_reviews, export_log_csv, merge_logs, without_ends
 from ..target_face import face_svg, get_face, rings_svg
 from . import common, session
-from .common import backup_reminder, names, scorecard, settings, tr
+from .common import backup_reminder, names, score_pad, scorecard, settings, tr
 from .parts import conditions_name, found, in_pain, practice, reviews, time_of
 
 logger = logging.getLogger(__name__)
@@ -229,12 +231,32 @@ def _close() -> None:
     st.session_state["open_end"] = None
 
 
+def _call(entry_id: str) -> None:
+    state = st.session_state
+    labels = clean_labels(((state.get("saved_pad") or {}).get("value") or {}).get("labels"))
+    if labels:
+        state["log"] = call_scores(state["log"], entry_id, labels, local_now())
+    state[f"w_fix_{entry_id}"] = False
+
+
+def _correct(entry: Dict[str, Any]) -> None:
+    """Change the scores of a saved end to what was written on the official card."""
+    if st.toggle(tr("correct"), key=f"w_fix_{entry['id']}", help=tr("correct_help")):
+        labels = entry["scoring"]["labels"]
+        typed = score_pad(key="saved_pad", rev=f"{entry['id']}_{entry['updated']}", labels=labels, slots=len(labels),
+                          face_key=entry["target_face"], fixed=True)
+        st.button(tr("correct_save"), on_click=_call, args=(entry["id"],), disabled=typed is None or typed == labels)
+
+
 def _detail(entry: Dict[str, Any]) -> None:
     st.button(tr("back_to_list"), icon=":material/arrow_back:", on_click=_close)
     st.subheader(time_of(entry), anchor=False)
     st.caption(conditions_name(conditions(entry)))
     scoring, advice = entry["scoring"], entry["advice"]
     scorecard(scoring["labels"], len(scoring["labels"]), scoring["total"], scoring["avg"])
+    if changed(entry):
+        st.caption(tr("end_called"))
+    _correct(entry)
     points = entry_points(entry)
     if points:
         end_photo(
@@ -270,7 +292,7 @@ def _detail(entry: Dict[str, Any]) -> None:
             st.markdown(item["answer"])
             if item["note_ids"]:
                 st.caption(f"{tr('coach_pdf_pages')}: {pages(item['note_ids'])}")
-    session.edit([entry["id"]], entry.get("kind", "practice"), entry.get("event", ""), "end")
+    session.edit([entry["id"]], entry.get("kind", "practice"), entry.get("event", ""), entry.get("round", ""), "end")
     st.caption(tr("end_edit_help"))
     with st.popover(tr("delete_button"), type="tertiary"):
         st.markdown(tr("delete_sure"))
@@ -324,7 +346,7 @@ def _sessions(log: List[Dict[str, Any]]) -> None:
     if opened:
         _detail(opened)
         return
-    everything = split_sessions(log)
+    everything = split_cards(log)
     # Any end of the session finds it again, also after it got a new name or lost its first end.
     chosen = next((item for item in everything if set(state.get("open_session") or ()) & {e["id"] for e in item.ends}), None)
     if chosen:
@@ -338,8 +360,9 @@ def _sessions(log: List[Dict[str, Any]]) -> None:
             break
         shown.append(item)
         count += len(item.ends)
-    several = len({item.key[1:4] for item in everything}) > 1
+    several = len({conditions(entry) for entry in log}) > 1
     _load_thumbs([entry for item in shown for entry in item.ends])
+    joiner = "; " if settings()["language"] == "en" else "；"
     groups = []
     for item in shown:
         rows = []
@@ -351,7 +374,7 @@ def _sessions(log: List[Dict[str, Any]]) -> None:
             })
         groups.append({
             "id": item.id, "title": session.title(item), "ends": rows, "open": tr("open_session"),
-            "about": conditions_name(item.key[1:4]) if several else "",
+            "about": joiner.join(conditions_name(key) for key in dict.fromkeys(map(conditions, item.ends))) if several else "",
             "summary": tr("session_line", total=item.total, best=10 * item.arrows, ends=len(item.ends), average=f"{item.average:.2f}"),
         })
     picked = ends_list(days=groups, picked=None)

@@ -18,11 +18,9 @@ import streamlit as st
 from ..components import batch_grid
 from ..evidence import entry_points
 from ..photo import PhotoError, history_copies
-from ..scoring import score_end
-from ..sessions import split_sessions
-from ..state import blank_end, local_now, parse_time, start_new_end
+from ..rounds import ROUNDS, card_of, split_cards
+from ..state import blank_end, current_event, local_now, parse_time, start_new_end
 from ..storage import new_id
-from ..target_face import get_face
 from . import end as end_page
 from . import session
 from .common import settings, tr
@@ -97,8 +95,7 @@ def _split(batch: Dict[str, Any]) -> tuple[List[Dict[str, Any]], List[tuple[Dict
 
 
 def _score(end: Dict[str, Any]) -> Dict[str, Any]:
-    return score_end([(p["x"], p["y"]) for p in end["points"]], get_face(settings()["target_face"]),
-                     shaft_mm=settings()["shaft_mm"], misses=end_page.misses_of(end))
+    return end_page.score_of(end)
 
 
 def _small(end: Dict[str, Any]) -> str:
@@ -138,7 +135,9 @@ def _discard() -> None:
 
 
 def _finish() -> None:
-    st.session_state["batch_saved"] = []
+    state = st.session_state
+    end_page.go_on(card_of(state["log"], state["batch_saved"][-1]) if state["batch_saved"] else None)
+    state["batch_saved"] = []
     start_new_end()
 
 
@@ -202,6 +201,10 @@ def _hints(batch: Dict[str, Any]) -> None:
         usual, times = counted.most_common(1)[0]
         if usual != arrows and times >= 3 and 2 * times >= len(batch["ends"]):
             st.info(tr("batch_arrows", times=times, count=usual, arrows=arrows))
+    stage = next((item for item in ROUNDS.get(current_event()["round"], ()) if item.distance_m == settings()["distance_m"]), None)
+    ends = len(batch["ends"]) + len(st.session_state["batch_saved"])
+    if stage and ends * arrows > stage.arrows:
+        st.warning(tr("batch_too_many", ends=ends, distance=stage.distance_m, planned=stage.arrows // stage.per_end))
 
 
 def _overview(batch: Dict[str, Any]) -> None:
@@ -241,7 +244,7 @@ def _overview(batch: Dict[str, Any]) -> None:
 def _saved() -> None:
     """What was just saved, as one session."""
     ids = set(st.session_state["batch_saved"])
-    touched = [item for item in split_sessions(st.session_state["log"]) if ids & {entry["id"] for entry in item.ends}]
+    touched = [item for item in split_cards(st.session_state["log"]) if ids & {entry["id"] for entry in item.ends}]
     if not touched:
         _finish()
         st.rerun()

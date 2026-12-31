@@ -86,22 +86,6 @@ def split_sessions(entries: Iterable[Dict[str, Any]]) -> List[Session]:
     return list(found.values())
 
 
-def score_sheet(session: Session) -> List[Dict[str, Any]]:
-    """One row per end as on paper: arrows from high to low, sum, running sum."""
-    rows, running = [], 0
-    rank = {"X": 11, "M": 0}
-    for number, entry in enumerate(session.ends, 1):
-        running += entry["scoring"]["total"]
-        labels = sorted(entry["scoring"]["labels"], key=lambda label: -(rank[label] if label in rank else int(label)))
-        rows.append({"id": entry["id"], "number": number, "labels": labels, "total": entry["scoring"]["total"], "running": running})
-    return rows
-
-
-def counts(session: Session) -> Dict[str, int]:
-    labels = [label for entry in session.ends for label in entry["scoring"]["labels"]]
-    return {"tens": sum(label in {"X", "10"} for label in labels), "x": labels.count("X"), "misses": labels.count("M")}
-
-
 # ---- what happened during the session
 
 
@@ -185,6 +169,7 @@ def lost_points(ends: Sequence[Dict[str, Any]], bias: Finding, shaft_mm: float =
     """Splits the points missing to a perfect score; the parts add up exactly.
 
     misses   10 for each arrow off the target
+    unplaced arrows with a score but without a mark on the face
     fliers   what single stray arrows cost against the rest of their end
     centre   what the same groups would have gained around the middle; only
              counted when the offset is more than chance
@@ -192,25 +177,27 @@ def lost_points(ends: Sequence[Dict[str, Any]], bias: Finding, shaft_mm: float =
     """
     face = get_face(ends[-1]["target_face"])
     lost = sum(10 * entry["arrows_per_end"] - entry["scoring"]["total"] for entry in ends)
-    misses = fliers = centre = 0.0
+    misses = unplaced = fliers = centre = 0.0
+    bow = conditions(ends[-1])[2]
     found = bias.values.get("found", {}) if bias.found else {}
     dx, dy = found.get("x", 0.0) / face.cm_per_px, -found.get("y", 0.0) / face.cm_per_px
     for entry in ends:
         points = entry_points(entry)
         misses += 10 * min(entry["scoring"]["misses"], entry["arrows_per_end"])
+        unplaced += sum(10 - score for score in entry["scoring"]["scores"][len(points):] if score)
         if not points:
             continue
-        scores = [score_point(p["x"], p["y"], face, shaft_mm)["score"] for p in points]
+        scores = [score_point(p["x"], p["y"], face, shaft_mm, bow)["score"] for p in points]
         outlier = find_outlier(points)
         stray = int(outlier["index"]) if outlier else None
         if stray is not None:
             rest = [score for index, score in enumerate(scores) if index != stray]
             fliers += max(0.0, sum(rest) / len(rest) - scores[stray])
         if found:
-            centre += sum(score_point(p["x"] - dx, p["y"] - dy, face, shaft_mm)["score"] - scores[index]
+            centre += sum(score_point(p["x"] - dx, p["y"] - dy, face, shaft_mm, bow)["score"] - scores[index]
                           for index, p in enumerate(points) if index != stray)
     parts = {"misses": int(min(misses, lost))}
-    for name, value in (("fliers", fliers), ("centre", centre)):
+    for name, value in (("unplaced", unplaced), ("fliers", fliers), ("centre", centre)):
         parts[name] = max(0, min(round(value), lost - sum(parts.values())))
     parts["spread"] = lost - sum(parts.values())
     return {"lost": lost, **parts}
