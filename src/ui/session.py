@@ -11,26 +11,29 @@ import streamlit as st
 from ..analysis import sight_correction
 from ..evidence import entry_points
 from ..insights import describe
-from ..sessions import KINDS, Session, analyze_session, counts, score_sheet
+from ..rounds import ROUNDS, Card
+from ..sessions import KINDS, Session, analyze_session, split_sessions
 from ..state import local_now
 from ..storage import rename_session, without_ends
-from ..target_face import RING_FILL, face_svg, get_face
+from ..target_face import face_svg, get_face
+from . import card as card_page
 from .common import FONT, names, pin_move, plain, settings, tr
 from .parts import conditions_name, found, in_pain, practice, reviews
 
 LINE = "#0B6A9E"
-PARTS = ("spread", "centre", "fliers", "misses")
+PARTS = ("spread", "centre", "fliers", "misses", "unplaced")
 
 
-def title(session: Session) -> str:
-    """Date with the name, or with the kind when there is no name. Plain text."""
-    return f"{session.date}  {session.name or tr(f'kind_{session.kind}')}"
+def title(card: Card) -> str:
+    """Date and what was shot. Plain text."""
+    return f"{card.date}  {card_page.title(card)}"
 
 
 def _rename(ids: list[str], key: str) -> None:
     state = st.session_state
     kind = state.get(f"kind_{key}") or "practice"
-    state["log"] = rename_session(state["log"], ids, kind, state.get(f"name_{key}") or "", local_now())
+    state["log"] = rename_session(state["log"], ids, kind, state.get(f"name_{key}") or "", local_now(),
+                                  state.get(f"round_{key}") or "")
 
 
 def _delete(ids: list[str]) -> None:
@@ -39,52 +42,27 @@ def _delete(ids: list[str]) -> None:
     state["open_session"] = None
 
 
-def _delete_button(session: Session, place: str) -> None:
-    ids = [entry["id"] for entry in session.ends]
+def _delete_button(card: Card, place: str) -> None:
+    ids = [entry["id"] for entry in card.ends]
     with st.popover(tr("session_delete"), type="tertiary"):
         st.markdown(tr("session_delete_sure", count=len(ids)))
         st.button(tr("delete_yes"), key=f"delete_{place}", on_click=_delete, args=(ids,))
 
 
-def edit(ids: list[str], kind: str, name: str, place: str) -> None:
+def edit(ids: list[str], kind: str, name: str, round_key: str, place: str) -> None:
     """Change what these ends were part of."""
     # With the current values in the key, the fields never show what was typed before another change.
-    key = f"{place}_{ids[0]}_{kind}_{name}"
+    key = f"{place}_{ids[0]}_{kind}_{name}_{round_key}"
     with st.popover(tr("session_edit"), icon=":material/edit:"):
         with st.form(f"rename_{key}", border=False):
             st.segmented_control(tr("kind"), KINDS, default=kind, key=f"kind_{key}", width="stretch",
                                  format_func=names(KINDS, lambda key: tr(f"kind_{key}")))
             st.text_input(tr("event_name"), value=name, key=f"name_{key}", max_chars=60,
                           placeholder=tr("event_name_example"))
+            options = ("", *ROUNDS)
+            st.selectbox(tr("round"), options, index=options.index(round_key), key=f"round_{key}",
+                         format_func=names(options, lambda item: tr(f"round_{item}") if item else tr("round_free")))
             st.form_submit_button(tr("session_edit_save"), on_click=_rename, args=(ids, key), width="stretch")
-
-
-def _sheet(session: Session) -> None:
-    """The score sheet as it is kept on paper."""
-    rows = score_sheet(session)
-    slots = max(len(row["labels"]) for row in rows)
-    small = slots > 6
-    cell = f"height:{28 if small else 34}px;padding:0;text-align:center;border:1px solid #16242D;font-size:{12 if small else 16}px;font-weight:700"
-    side = "text-align:right;padding:0 2px 0 4px;border:0;border-bottom:1px solid #D5DCE0;font-size:" + ("13px" if small else "15px")
-    head = "".join(f'<th scope="col" style="{side};font-weight:400;color:#52646F">{html.escape(text)}</th>'
-                   for text in (tr("sheet_sum"), tr("sheet_running")))
-    lines = []
-    for row in rows:
-        cells = []
-        for label in row["labels"]:
-            score = 10 if label == "X" else 0 if label == "M" else int(label)
-            ink = "#16242D" if score in (0, 1, 2, 9, 10) else "#FFFFFF"
-            cells.append(f'<td style="{cell};background:{RING_FILL.get(score, "#EEF2F4")};color:{ink}">{label}</td>')
-        cells.append('<td style="border:0"></td>' * (slots - len(row["labels"])))
-        lines.append(
-            f'<tr><th scope="row" style="{side};text-align:left;padding-left:0;font-weight:400;color:#52646F">{row["number"]}</th>'
-            f'{"".join(cells)}<td style="{side}">{row["total"]}</td><td style="{side};font-weight:700">{row["running"]}</td></tr>'
-        )
-    widths = f'<col style="width:26px">{"<col>" * slots}<col style="width:40px"><col style="width:48px">'
-    st.html(
-        f'<table style="width:100%;max-width:640px;table-layout:fixed;border-collapse:collapse;{FONT}"><colgroup>{widths}</colgroup>'
-        f'<tr><th style="border:0"></th><th colspan="{slots}" style="border:0"></th>{head}</tr>{"".join(lines)}</table>'
-    )
 
 
 def _lost(history: Dict[str, Any]) -> None:
@@ -144,47 +122,59 @@ def _course(session: Session, place: str) -> None:
     st.caption(tr("chart_course_note", average=f"{session.average:.2f}"))
 
 
-def report(session: Session, place: str) -> None:
-    """``place`` keeps the widgets apart when two tabs show the same session."""
+def _analysis(session: Session, place: str, about: str) -> None:
+    """What the ends of one distance show."""
     lang = settings()["language"]
     history = analyze_session(session, st.session_state["log"], settings()["shaft_mm"])
-    st.subheader(plain(title(session)), anchor=False)
-    about = conditions_name(session.key[1:4])
-    st.caption(about)
-    with st.container(horizontal=True):
-        st.metric(tr("total"), f"{session.total} / {10 * session.arrows}")
-        st.metric(tr("arrow_average"), f"{session.average:.2f}")
-        number = counts(session)
-        st.metric(tr("tens_and_x"), f"{number['tens']} / {number['x']}")
     compared = [history["usual"], *([history["gap"]] if session.kind == "match" else [])]
     for finding in compared:
         if finding.state != "too_few":
             headline, detail = describe(finding, lang)
             st.markdown(f"**{headline}**  \n{detail}")
-    edit([entry["id"] for entry in session.ends], session.kind, session.name, place)
-
-    st.subheader(tr("sheet_title"), anchor=False)
-    _sheet(session)
-    _lost(history)
-
-    st.subheader(tr("session_found_title"), anchor=False)
-    found(history)
-    if any(finding.found for finding in history["findings"].values()):
-        st.caption(tr("session_found_note"))
+    points = [(p["x"], p["y"]) for entry in session.ends for p in entry_points(entry)]
+    if points:
+        _lost(history)
+        st.subheader(tr("session_found_title"), anchor=False)
+        found(history)
+        if any(finding.found for finding in history["findings"].values()):
+            st.caption(tr("session_found_note"))
+    else:
+        st.info(tr("session_only_scores"))
     for finding in compared:
         if finding.state == "too_few":
             headline, detail = describe(finding, lang)
             st.caption(f"{headline}  \n{detail}")
     _course(session, place)
-    points = [(p["x"], p["y"]) for entry in session.ends for p in entry_points(entry)]
     if len(points) > 1:
         st.markdown(f"**{tr('all_arrows_session')}**")
         centre = (sum(p[0] for p in points) / len(points), sum(p[1] for p in points) / len(points))
         st.image(face_svg(get_face(session.key[2]), [], faint=points, group_centre=centre), width="stretch")
-
     if in_pain(session.ends):
         st.error(tr("pain_pause"))
-    else:
+    elif points:
         practice(history)
-        reviews(history, f"{plain(title(session))}  \n{about}", f"session_{place}", session)
-    _delete_button(session, place)
+        reviews(history, about, f"session_{place}", session)
+
+
+def report(card: Card, place: str) -> None:
+    """The score card first, then what it shows. ``place`` keeps the widgets of two tabs apart."""
+    st.subheader(plain(title(card)), anchor=False)
+    if card.round == "match":
+        card_page.match(card, place)
+    line = card_page.progress(card, card.round) if card.planned else ""
+    if line:
+        st.markdown(line)
+    card_page.show(card, place)
+    card_page.standing(card)
+    ids = [entry["id"] for entry in card.ends]
+    edit(ids, card.kind, card.name, card.round, place)
+
+    sessions = split_sessions(card.ends)
+    chosen = sessions[0]
+    if len(sessions) > 1:
+        labels = {item.id: conditions_name(item.key[1:4]) for item in sessions}
+        picked = st.segmented_control(tr("analysis_of"), list(labels), default=chosen.id, format_func=labels.__getitem__,
+                                      key=f"part_{place}_{card.id}")
+        chosen = next((item for item in sessions if item.id == picked), chosen)
+    _analysis(chosen, place, f"{plain(title(card))}  \n{conditions_name(chosen.key[1:4])}")
+    _delete_button(card, place)

@@ -72,9 +72,9 @@ TEXT = {
         "zh": "单组",
     },
     "mode_manual": {
-        "ja": "写真なし",
-        "en": "No photo",
-        "zh": "不用照片",
+        "ja": "的に記入",
+        "en": "Mark face",
+        "zh": "点靶图",
     },
     "input_mode": {"ja": "記録方法", "en": "How to record", "zh": "记录方式"},
     "found_shafts": {
@@ -1233,24 +1233,14 @@ TEXT = {
         "zh": "{total} / {best} 分，{ends} 组，平均 {average}",
     },
     "session_edit": {
-        "ja": "種類と名前",
-        "en": "Kind and name",
-        "zh": "改类型和名称",
+        "ja": "種類・名前・ラウンド",
+        "en": "Kind, name and round",
+        "zh": "改类型、名称和轮次",
     },
     "session_edit_save": {
         "ja": "保存",
         "en": "Save",
         "zh": "保存",
-    },
-    "tens_and_x": {
-        "ja": "10 点 / X",
-        "en": "10s / X",
-        "zh": "10 环 / X",
-    },
-    "sheet_title": {
-        "ja": "スコアシート",
-        "en": "Score sheet",
-        "zh": "成绩单",
     },
     "sheet_sum": {
         "ja": "小計",
@@ -1464,7 +1454,7 @@ TEXT = {
     },
     "mode_batch": {
         "ja": "1 回分",
-        "en": "Whole session",
+        "en": "Session",
         "zh": "整场",
     },
     "pick_help_batch": {
@@ -1531,6 +1521,336 @@ TEXT = {
         "ja": "このエンドだけを別の回に移せます。",
         "en": "This moves only this end to another session.",
         "zh": "只改这一组，可以把它移到另一场。",
+    },
+    "mode_score": {
+        "ja": "点数だけ",
+        "en": "Score only",
+        "zh": "只记分",
+    },
+    "target_40_spots": {
+        "ja": "40 cm 三つ目的（6〜10 点）",
+        "en": "40 cm three-spot (6 to 10)",
+        "zh": "40 cm 三连靶（6–10 环）",
+    },
+    "spots_no_photo": {
+        "ja": "三つ目的は写真から読み取れません。「的に記入」か「点数だけ」で記録してください。",
+        "en": "Three-spot faces cannot be read from a photo. Use Mark face or Score only.",
+        "zh": "三连靶暂时不能用照片识别，请改用“点靶图”或“只记分”。",
+    },
+    "pad_arrow": {
+        "ja": "矢",
+        "en": "Arrow",
+        "zh": "第几支箭",
+    },
+    "pad_back": {
+        "ja": "最後の矢を消す",
+        "en": "Remove the last arrow",
+        "zh": "删掉最后一支",
+    },
+    "score_only": {
+        "ja": "点数だけを記録しました。矢の位置がないので、助言は出ません。",
+        "en": "Only the score was recorded. Without arrow positions there is no advice.",
+        "zh": "只记了分数。没有落点，所以不给建议。",
+    },
+    "correct": {
+        "ja": "実際のスコアに合わせて直す",
+        "en": "Change to the score as called",
+        "zh": "改成实际判的分",
+    },
+    "correct_help": {
+        "ja": "審判の判定やスコアカードと違うとき、跳ね返りや通り矢に点が付いたときに使います。矢の位置はそのままです。",
+        "en": "For a different call by the judge or on the official card, or a value given to a bouncer or pass-through. The marks stay as they are.",
+        "zh": "和裁判判定、正式记分卡不一致，或者箭弹出、穿过靶但有得分时用。落点不会变。",
+    },
+    "correct_save": {
+        "ja": "この点数で保存",
+        "en": "Save these scores",
+        "zh": "按这个分数保存",
+    },
+    "end_called": {
+        "ja": "実際の判定に合わせた点数です。",
+        "en": "Scores as called at the target.",
+        "zh": "这组按实际判分记录。",
+    },
+    "round": {
+        "ja": "ラウンド",
+        "en": "Round",
+        "zh": "轮次",
+    },
+    "round_free": {
+        "ja": "決めない",
+        "en": "No fixed round",
+        "zh": "不限",
+    },
+    "round_help": {
+        "ja": "選ぶと距離・的・矢数が自動で決まり、残りの矢数と合計が出ます。",
+        "en": "Sets distance, face and arrows, and shows how many arrows are left.",
+        "zh": "选了以后，距离、靶纸和箭数会自动设好，并显示还剩多少箭。",
+    },
+    "round_70m": {
+        "ja": "70 m ラウンド（72 射）",
+        "en": "70 m round (72 arrows)",
+        "zh": "70 米轮（72 箭）",
+    },
+    "round_60m": {
+        "ja": "60 m ラウンド（72 射）",
+        "en": "60 m round (72 arrows)",
+        "zh": "60 米轮（72 箭）",
+    },
+    "round_50m_80": {
+        "ja": "50 m ラウンド（80 cm、72 射）",
+        "en": "50 m round (80 cm, 72 arrows)",
+        "zh": "50 米轮（80 cm 靶，72 箭）",
+    },
+    "round_50m_122": {
+        "ja": "50 m ラウンド（122 cm、72 射）",
+        "en": "50 m round (122 cm, 72 arrows)",
+        "zh": "50 米轮（122 cm 靶，72 箭）",
+    },
+    "round_50_30": {
+        "ja": "50 m・30 m ラウンド（72 射）",
+        "en": "50 and 30 m round (72 arrows)",
+        "zh": "50＋30 米轮（72 箭）",
+    },
+    "round_1440_90": {
+        "ja": "1440 ラウンド（90・70・50・30 m）",
+        "en": "1440 round (90, 70, 50, 30 m)",
+        "zh": "1440 轮（90、70、50、30 米）",
+    },
+    "round_1440_70": {
+        "ja": "1440 ラウンド（70・60・50・30 m）",
+        "en": "1440 round (70, 60, 50, 30 m)",
+        "zh": "1440 轮（70、60、50、30 米）",
+    },
+    "round_18m": {
+        "ja": "18 m ラウンド（60 射）",
+        "en": "18 m round (60 arrows)",
+        "zh": "18 米轮（60 箭）",
+    },
+    "round_25m": {
+        "ja": "25 m ラウンド（60 射）",
+        "en": "25 m round (60 arrows)",
+        "zh": "25 米轮（60 箭）",
+    },
+    "round_match": {
+        "ja": "マッチ（1 対 1）",
+        "en": "Match (one against one)",
+        "zh": "淘汰赛（一对一）",
+    },
+    "stage": {
+        "ja": "いまの距離",
+        "en": "Distance now",
+        "zh": "现在射哪个距离",
+    },
+    "stage_changed": {
+        "ja": "この距離は終わりです。{distance} m に切り替えました。",
+        "en": "This distance is complete. Changed to {distance} m.",
+        "zh": "这个距离射完了，已切换到 {distance} 米。",
+    },
+    "analysis_of": {
+        "ja": "分析する距離",
+        "en": "Distance to look at",
+        "zh": "看哪个距离的分析",
+    },
+    "card_title": {
+        "ja": "ここまでのスコアカード",
+        "en": "Score card so far",
+        "zh": "到现在的成绩单",
+    },
+    "card_half": {
+        "ja": "{first}〜{last} 射",
+        "en": "Arrows {first} to {last}",
+        "zh": "第 {first}–{last} 箭",
+    },
+    "card_tens": {
+        "ja": "10 点（X を含む）",
+        "en": "10s with X",
+        "zh": "10 环（含 X）",
+    },
+    "card_x": {
+        "ja": "X",
+        "en": "X",
+        "zh": "X",
+    },
+    "card_nines": {
+        "ja": "9 点",
+        "en": "9s",
+        "zh": "9 环",
+    },
+    "card_misses": {
+        "ja": "M（外れ）",
+        "en": "Misses",
+        "zh": "脱靶",
+    },
+    "card_called": {
+        "ja": "* 実際の判定に合わせて直した点数",
+        "en": "* Scores as called at the target",
+        "zh": "* 按实际判分改过",
+    },
+    "card_save": {
+        "ja": "画像で保存・送る",
+        "en": "Save or send as a picture",
+        "zh": "保存或发送图片",
+    },
+    "card_failed": {
+        "ja": "画像を作れませんでした。画面を撮影してください。",
+        "en": "The picture could not be made. Please take a screenshot.",
+        "zh": "图片没能生成，请直接截屏。",
+    },
+    "card_start": {
+        "ja": "全 {planned} 射",
+        "en": "{planned} arrows to shoot",
+        "zh": "这一轮共 {planned} 箭",
+    },
+    "card_so_far": {
+        "ja": "今日ここまで {ends} エンド {arrows} 射、{total} 点、平均 {average}",
+        "en": "Today so far: {ends} ends, {arrows} arrows, {total} points, average {average}",
+        "zh": "今天到现在：{ends} 组 {arrows} 箭，{total} 分，平均 {average}",
+    },
+    "card_progress": {
+        "ja": "{planned} 射のうち {arrows} 射、{total} 点。この調子なら約 {expected} 点です。",
+        "en": "{arrows} of {planned} arrows, {total} points. At this rate about {expected}.",
+        "zh": "已射 {arrows} / {planned} 箭，{total} 分。照这样大约 {expected} 分。",
+    },
+    "card_done": {
+        "ja": "ラウンド終了：{total} / {best} 点",
+        "en": "Round complete: {total} of {best}",
+        "zh": "这一轮射完了：{total} / {best} 分",
+    },
+    "card_first": {
+        "ja": "このラウンドの初めての記録です。",
+        "en": "This is your first result for this round.",
+        "zh": "这是你这个轮次的第一个完整成绩。",
+    },
+    "card_record": {
+        "ja": "自己ベスト",
+        "en": "Personal best",
+        "zh": "个人最好成绩",
+    },
+    "card_record_more": {
+        "ja": "これまでの {best} 点を {more} 点上回りました。",
+        "en": "{more} more than your {best} before.",
+        "zh": "比之前的 {best} 分多 {more} 分。",
+    },
+    "card_no_record": {
+        "ja": "自己ベストは {best} 点です。",
+        "en": "Your best is {best}.",
+        "zh": "个人最好是 {best} 分。",
+    },
+    "duel_title": {
+        "ja": "{mine} 対 {theirs}",
+        "en": "{mine} to {theirs}",
+        "zh": "{mine} 比 {theirs}",
+    },
+    "duel_win": {
+        "ja": "勝ち",
+        "en": "Won",
+        "zh": "赢了",
+    },
+    "duel_loss": {
+        "ja": "負け",
+        "en": "Lost",
+        "zh": "输了",
+    },
+    "duel_missing": {
+        "ja": "相手の点数を入れると、勝敗が自動で決まります。",
+        "en": "Fill in the opponent's totals and the result follows.",
+        "zh": "填上对手每组的总分，胜负会自动算。",
+    },
+    "duel_open_sets": {
+        "ja": "先に 6 ポイント取ったほうが勝ちです。残りは最大 {left} セット。",
+        "en": "First to 6 set points. At most {left} more sets.",
+        "zh": "先拿到 6 个局分的人赢，最多还有 {left} 局。",
+    },
+    "duel_open_total": {
+        "ja": "5 エンドの合計で決まります。残り {left} エンド。",
+        "en": "The total of 5 ends decides. {left} to go.",
+        "zh": "比 5 组的总分，还剩 {left} 组。",
+    },
+    "duel_row": {
+        "ja": "{number} 回目　自分 {me} 点",
+        "en": "End {number}: you {me}",
+        "zh": "第 {number} 组：你 {me} 分",
+    },
+    "duel_points": {
+        "ja": "セットポイント {mine}–{theirs}",
+        "en": "set points {mine}–{theirs}",
+        "zh": "局分 {mine}–{theirs}",
+    },
+    "duel_total": {
+        "ja": "合計 {mine}–{theirs}",
+        "en": "total {mine}–{theirs}",
+        "zh": "累计 {mine}–{theirs}",
+    },
+    "duel_opponent": {
+        "ja": "相手の点数",
+        "en": "Opponent's total",
+        "zh": "对手这组的总分",
+    },
+    "duel_shoot_off": {
+        "ja": "シュートオフ",
+        "en": "Shoot-off",
+        "zh": "加射",
+    },
+    "duel_shoot_off_help": {
+        "ja": "同点なので 1 射で決めます。同じ点数なら中心に近いほうが勝ちです。",
+        "en": "It is a tie: one arrow each decides. With the same value the one closer to the centre wins.",
+        "zh": "打平了，各加射一箭决胜。分数一样时，离中心近的赢。",
+    },
+    "batch_too_many": {
+        "ja": "このラウンドの {distance} m は {planned} エンドですが、写真は {ends} 枚あります。残りは次のスコアカードに入ります。距離ごとに分けて選んでください。",
+        "en": "The round has {planned} ends at {distance} m, but there are {ends} photos. The rest goes on another card. Choose the photos of one distance at a time.",
+        "zh": "这一轮 {distance} 米只有 {planned} 组，这里有 {ends} 张照片，多出来的会记到另一张成绩单。不同距离请分开传。",
+    },
+    "session_only_scores": {
+        "ja": "この距離は点数だけの記録です。矢の位置がないので、かたよりや散らばりは分かりません。",
+        "en": "Only scores were recorded here. Without arrow positions there is nothing to say about offset or group size.",
+        "zh": "这里只记了分数，没有落点，所以看不出偏向和散布。",
+    },
+    "lost_unplaced": {
+        "ja": "位置の記録がない矢",
+        "en": "Arrows without a position",
+        "zh": "没有落点的箭",
+    },
+    "lost_hint_unplaced": {
+        "ja": "位置の記録がない矢が多いので、原因はあまり分かりません。",
+        "en": "Many arrows have no position, so the causes stay open.",
+        "zh": "很多箭没有落点，所以看不出主要原因。",
+    },
+    "score_sum": {
+        "ja": "合計 **{total}** 点",
+        "en": "Total **{total}**",
+        "zh": "总分 **{total}**",
+    },
+    "save_scores": {
+        "ja": "このエンドを保存",
+        "en": "Save this end",
+        "zh": "保存这组",
+    },
+    "edit_scores": {
+        "ja": "点数を直す",
+        "en": "Change the scores",
+        "zh": "修改这组",
+    },
+    "card_tens_short": {
+        "ja": "10 点",
+        "en": "10s",
+        "zh": "10 环",
+    },
+    "card_both": {
+        "ja": "自分–相手",
+        "en": "You–them",
+        "zh": "你–对手",
+    },
+    "card_sets": {
+        "ja": "ポイント",
+        "en": "Set points",
+        "zh": "局分",
+    },
+    "card_points": {
+        "ja": "合計 {total} 点",
+        "en": "{total} points",
+        "zh": "共 {total} 分",
     },
 }
 

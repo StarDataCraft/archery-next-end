@@ -9,6 +9,8 @@ from datetime import datetime
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
 from .evidence import entry_points
+from .rounds import ROUNDS
+from .scoring import called as called_scoring
 from .target_face import CANON_SIZE, DEFAULT_FACE, get_face
 
 SCHEMA = 3
@@ -39,6 +41,8 @@ def make_log_entry(
     updated: Optional[datetime] = None,
     kind: str = "practice",
     event: str = "",
+    round_key: str = "",
+    called: bool = False,
 ) -> Dict[str, Any]:
     """Everything the archer may want to read again; the photo stays in the browser."""
     scoring, metrics = result["scoring"], result["metrics"]
@@ -54,6 +58,7 @@ def make_log_entry(
         "target_face": target_face,
         "bow": bow,
         **_session(kind, event),
+        **_match({"round": round_key, "called": called}),
         "handedness": handedness,
         "arrows_per_end": len(scoring["scores"]),
         "points": [{"x": round(p["x"], 1), "y": round(p["y"], 1)} for p in points],
@@ -88,6 +93,17 @@ def _session(kind: Any, event: Any) -> Dict[str, str]:
     """Only what differs from a practice without a name, so that older ends stay as they are."""
     name = " ".join(_words(event, 60).split())
     return {**({"kind": "match"} if kind == "match" else {}), **({"event": name} if name else {})}
+
+
+def _match(raw: Dict[str, Any]) -> Dict[str, Any]:
+    """Round, called scores and the opponent; again only what is there."""
+    opponent = _number(raw.get("opp"), 0, 10 * MAX_ARROWS)
+    return {
+        **({"round": raw["round"]} if raw.get("round") in ROUNDS else {}),
+        **({"called": True} if raw.get("called") is True else {}),
+        **({"opp": int(opponent)} if opponent is not None else {}),
+        **({"so": raw["so"]} if raw.get("so") in ("win", "loss") else {}),
+    }
 
 
 def _stamp(value: Any) -> Optional[str]:
@@ -188,6 +204,7 @@ def _clean_entry(raw: Any) -> Optional[Dict[str, Any]]:
         "target_face": face.key,
         **({"bow": raw["bow"]} if raw.get("bow") in ("recurve", "compound", "barebow") else {}),
         **_session(raw.get("kind"), raw.get("event")),
+        **_match(raw),
         "handedness": "left" if raw.get("handedness") == "left" else "right",
         "arrows_per_end": len(scores),
         "points": points,
@@ -197,7 +214,7 @@ def _clean_entry(raw: Any) -> Optional[Dict[str, Any]]:
             "total": sum(scores),
             "avg": sum(scores) / len(scores),
             "x_count": labels.count("X"),
-            "misses": max(0, len(scores) - len(points)) if points else scores.count(0),
+            "misses": scores[len(points):].count(0),
         },
         "metrics": {
             "spread_cm": spread_cm,
@@ -262,13 +279,35 @@ def merge_logs(current: Iterable[Dict[str, Any]], added: Iterable[Dict[str, Any]
     return sorted(merged.values(), key=_sort_key), len(merged) - before
 
 
+def change_end(log: List[Dict[str, Any]], entry_id: str, now: datetime, **fields: Any) -> List[Dict[str, Any]]:
+    """Set fields of one end; ``None`` removes one."""
+    changed = []
+    for entry in log:
+        if entry["id"] == entry_id:
+            entry = {key: value for key, value in {**entry, **fields}.items() if value is not None}
+            entry["updated"] = now.isoformat(timespec="seconds")
+        changed.append(entry)
+    return changed
+
+
+def call_scores(log: List[Dict[str, Any]], entry_id: str, labels: Sequence[str], now: datetime) -> List[Dict[str, Any]]:
+    """Replace the calculated scores of a saved end by the ones that were called."""
+    entry = next((item for item in log if item["id"] == entry_id), None)
+    if not entry or not labels:
+        return log
+    scoring = called_scoring(labels, len(entry["points"]))
+    scoring.pop("close_calls")
+    return change_end(log, entry_id, now, scoring=scoring, arrows_per_end=len(labels), called=True)
+
+
 def rename_session(
-    log: List[Dict[str, Any]], ids: Iterable[str], kind: str, event: str, now: datetime
+    log: List[Dict[str, Any]], ids: Iterable[str], kind: str, event: str, now: datetime, round_key: Optional[str] = None
 ) -> List[Dict[str, Any]]:
-    """Give these ends another kind and name."""
+    """Give these ends another kind, name and, unless ``None``, round."""
     chosen = set(ids)
+    drop = ("kind", "event") if round_key is None else ("kind", "event", "round")
     return [
-        {**{key: value for key, value in entry.items() if key not in ("kind", "event")}, **_session(kind, event),
+        {**{key: value for key, value in entry.items() if key not in drop}, **_session(kind, event), **_match({"round": round_key}),
          "updated": now.isoformat(timespec="seconds")} if entry["id"] in chosen else entry
         for entry in log
     ]
@@ -335,7 +374,7 @@ def export_log_csv(log: List[Dict[str, Any]]) -> str:
     writer = csv.writer(buffer)
     writer.writerow(
         ["time", "distance_m", "target_face", "bow", "arrows", "scores", "total", "average", "x_count",
-         "spread_cm", "offset_x_cm", "offset_y_cm", "diagnosis", "feeling", "note", "advice", "kind", "event"]
+         "spread_cm", "offset_x_cm", "offset_y_cm", "diagnosis", "feeling", "note", "advice", "kind", "event", "round", "opponent"]
     )
     for entry in log:
         scoring, metrics = entry["scoring"], entry["metrics"]
@@ -344,6 +383,7 @@ def export_log_csv(log: List[Dict[str, Any]]) -> str:
              " ".join(scoring["labels"]), scoring["total"], round(scoring["avg"], 2), scoring["x_count"],
              metrics.get("spread_cm"), metrics.get("offset_x_cm"), metrics.get("offset_y_cm"),
              entry["advice"]["diagnosis"]["key"] or "", entry["self_report"], _plain(entry.get("note")),
-             _plain(entry["advice"]["single_cue"]), entry.get("kind", "practice"), _plain(entry.get("event"))]
+             _plain(entry["advice"]["single_cue"]), entry.get("kind", "practice"), _plain(entry.get("event")),
+             entry.get("round", ""), entry.get("opp", "")]
         )
     return buffer.getvalue()

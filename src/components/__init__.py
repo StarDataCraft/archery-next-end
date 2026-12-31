@@ -27,6 +27,13 @@ _picker = st.components.v2.component(
 _ends = st.components.v2.component(
     "next_end_list", html='<div class="ends"></div>', css=_read("ends.css"), js=_DB + _read("ends.js")
 )
+_card = st.components.v2.component(
+    "next_end_card", html='<div class="card"><div class="sheet"></div><button type="button"></button><div class="note"></div></div>',
+    css=_read("card.css"), js=_read("card.js")
+)
+_keypad = st.components.v2.component(
+    "next_end_keypad", html='<div class="pad"></div>', css=_read("keypad.css"), js=_read("keypad.js")
+)
 _batch = st.components.v2.component(
     "next_end_batch", html='<div class="batch"></div>', css=_read("batch.css"), js=_DB + _read("batch.js")
 )
@@ -117,6 +124,26 @@ def ends_list(*, days: List[Dict[str, Any]], picked: Optional[str]) -> Optional[
 def batch_grid(groups: List[Dict[str, Any]]) -> Optional[str]:
     """The id of the photo that was tapped. Also keeps the photos in the browser's database."""
     return _batch(key="batch_grid", data={"groups": groups}, on_picked_change=_ignore).picked
+
+
+def score_card(*, place: str, svg: str, name: str, labels: Dict[str, str]) -> None:
+    """The drawn score card with a button that saves or shares it as a picture."""
+    _card(key=f"score_card_{place}", data={"svg": svg, "name": name, "labels": labels})
+
+
+def keypad(
+    *, key: str, rev: str, labels: List[str], slots: int, values: List[str], fixed: bool, fill: Dict[str, str],
+    text: Dict[str, str],
+) -> Optional[List[str]]:
+    """Scores typed by hand, or ``None`` while nothing was tapped for this ``rev``.
+
+    ``fixed`` allows changing the values but not taking arrows away.
+    """
+    value = _keypad(
+        key=key, data={"rev": rev, "labels": labels, "slots": slots, "values": values, "fixed": fixed, "fill": fill, "text": text},
+        default={"value": None}, on_value_change=_ignore,
+    ).value
+    return value.get("labels") if isinstance(value, dict) and value.get("rev") == rev else None
 
 
 def end_photo(

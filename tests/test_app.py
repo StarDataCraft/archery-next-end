@@ -145,7 +145,7 @@ class AppTests(unittest.TestCase):
                 self._button(app, "save_checked", language).click().run()
                 self.assertFalse(app.exception)
                 self.assertEqual(len(app.session_state["log"]), 3)
-                self.assertIn(TEXT["sheet_title"][language], [item.value for item in app.subheader])
+                self.assertIn(TEXT["practice_title"][language], [item.value for item in app.subheader])
                 self._button(app, "batch_next", language).click().run()
                 self.assertFalse(app.session_state["batch_saved"])
 
@@ -170,7 +170,7 @@ class AppTests(unittest.TestCase):
             self._button(app, "session_edit_save", language).click().run()
             self.assertFalse(app.exception)
             self.assertEqual(app.session_state["log"][-1]["event"], "Cup [x](y)")
-            self.assertIn(TEXT["sheet_title"][language], [item.value for item in app.subheader])
+            self.assertIn(TEXT["practice_title"][language], [item.value for item in app.subheader])
 
     def test_pain_on_the_latest_day_stops_practice_advice(self):
         app = self._app()

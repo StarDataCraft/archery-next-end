@@ -1,0 +1,12 @@
+.pad { font-family: var(--st-font); max-width: 640px; }
+.pad button { min-width: 0; padding: 0; border: 1px solid #16242D; border-radius: 4px; background: var(--st-background-color); color: var(--st-text-color); font: inherit; font-weight: 700; font-variant-numeric: tabular-nums; cursor: pointer; touch-action: manipulation; }
+.pad button:focus-visible { outline: 3px solid var(--st-primary-color); outline-offset: 2px; }
+.boxes { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; margin-bottom: 14px; }
+.boxes button { height: 48px; border-style: dashed; font-size: 19px; }
+.boxes button[style] { border-style: solid; }
+.boxes .at { outline: 3px solid var(--st-primary-color); outline-offset: 1px; }
+.keys { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.keys.wide { grid-template-columns: repeat(5, 1fr); }
+.keys button { height: 52px; font-size: 21px; }
+.keys .back { grid-column: -2 / -1; }
+.keys [hidden] { display: none; }

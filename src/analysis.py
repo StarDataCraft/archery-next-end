@@ -42,15 +42,16 @@ def analyze_end(
     self_report: str = "none",
     quality: Optional[Dict[str, Any]] = None,
     log: Optional[List[Dict[str, Any]]] = None,
+    scoring: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     face = get_face(face_key)
     profile = profile or {}
     xy = [(float(p["x"]), float(p["y"])) for p in points]
-    scoring = score_end(xy, face, shaft_mm=shaft_mm, misses=misses)
     metrics = compute_metrics(points, center=CANON_CENTER, outer_radius_px=CANON_OUTER)
     metrics["spread_cm"] = metrics["spread"] * face.cm_per_px
 
     bow = str(profile.get("bow", "recurve"))
+    scoring = scoring or score_end(xy, face, shaft_mm=shaft_mm, misses=misses, bow=bow)
     context = {"distance_m": distance_m, "target_face": face.key, "bow": bow}
     recent = _comparable_log(log or [], context)[-(MAX_POOLED_ENDS - 1):]
     metrics["axis"] = group_axis([points] + [entry_points(entry) for entry in recent])

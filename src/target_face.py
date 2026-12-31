@@ -31,6 +31,7 @@ TARGET_FACES: Dict[str, TargetFace] = {
         TargetFace("80cm_10ring", "target_80_10", 80.0),
         TargetFace("80cm_6ring", "target_80_6", 80.0, min_score=5),
         TargetFace("40cm_10ring", "target_40_10", 40.0),
+        TargetFace("40cm_spots", "target_40_spots", 40.0, min_score=6),  # three small faces, one arrow each
         TargetFace("60cm_10ring", "target_60_10", 60.0),
         TargetFace("122cm_10ring", "target_122_10", 122.0),
     )

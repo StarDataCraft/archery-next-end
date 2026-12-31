@@ -1,0 +1,7 @@
+.card { font-family: var(--st-font); color: var(--st-text-color); max-width: 640px; }
+.sheet { border: 1px solid var(--st-border-color); border-radius: 6px; overflow: hidden; background: #fff; }
+.sheet svg { display: block; width: 100%; height: auto; }
+.card button { width: 100%; min-height: 46px; margin-top: 10px; border: 1px solid var(--st-border-color); border-radius: 6px; background: var(--st-background-color); color: inherit; font: inherit; cursor: pointer; }
+.card button:hover { border-color: var(--st-primary-color); color: var(--st-primary-color); }
+.card button:focus-visible { outline: 3px solid var(--st-primary-color); outline-offset: 2px; }
+.note { font-size: 14px; color: #9A3412; }

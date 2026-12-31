@@ -7,7 +7,9 @@ import streamlit as st
 
 from .. import cloud as cloud_storage
 from .. import llm
+from ..components import keypad
 from ..i18n import t
+from ..scoring import X_FACE_CM, clean_labels
 from ..target_face import RING_FILL, get_face
 
 ENDS_BEFORE_BACKUP = 20
@@ -37,6 +39,21 @@ def bound(widget: Callable[..., Any], key: str, label: str, **options: Any) -> A
     """
     st.session_state[f"w_{key}"] = settings()[key]
     return widget(label, key=f"w_{key}", on_change=_copy_to_settings, args=(key,), **options)
+
+
+def keys_for(face_key: str) -> list[str]:
+    """The values that can be shot on this face, from high to low."""
+    face = get_face(face_key)
+    return ["X"] * (face.diameter_cm >= X_FACE_CM) + [str(score) for score in range(10, face.min_score - 1, -1)] + ["M"]
+
+
+def score_pad(*, key: str, rev: str, labels: Sequence[str], slots: int, face_key: str, fixed: bool) -> list[str] | None:
+    """Scores typed by hand; ``None`` until something was tapped."""
+    return clean_labels(keypad(
+        key=key, rev=rev, labels=list(labels), slots=slots, values=keys_for(face_key), fixed=fixed,
+        fill={str(score): colour for score, colour in RING_FILL.items()},
+        text={"arrow": tr("pad_arrow"), "back": tr("pad_back")},
+    ))
 
 
 def names(options: Iterable[Any], name: Callable[[Any], str]) -> Callable[[Any], str]:
